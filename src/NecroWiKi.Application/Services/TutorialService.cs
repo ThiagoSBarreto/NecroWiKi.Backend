@@ -20,7 +20,8 @@ namespace NecroWiKi.Application.Services
             "ragnarok",
             "warcraft3",
             "diablo2",
-            "arcade"
+            "arcade",
+            "blog"
         };
 
         private static readonly Dictionary<string, string> ImageContentTypes = new(StringComparer.OrdinalIgnoreCase)
