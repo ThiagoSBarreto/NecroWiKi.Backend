@@ -152,6 +152,19 @@ public sealed class PortalIdentityService
                     CONSTRAINT `FK_POST_VOTES_ACCOUNT` FOREIGN KEY (`USER_ID`) REFERENCES `ACCOUNTS` (`ID`) ON DELETE CASCADE
                 ) ENGINE=InnoDB;
                 """, cancellationToken);
+            await _dbContext.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `POST_COMMENTS` (
+                    `COMMENT_ID` int NOT NULL AUTO_INCREMENT,
+                    `POST_ID` int NOT NULL,
+                    `USER_ID` int NOT NULL,
+                    `CREATED_AT` datetime(6) NOT NULL,
+                    `UPDATED_AT` datetime(6) NOT NULL,
+                    PRIMARY KEY (`COMMENT_ID`),
+                    KEY `IX_POST_COMMENTS_POST_CREATED` (`POST_ID`, `CREATED_AT`, `COMMENT_ID`),
+                    CONSTRAINT `FK_POST_COMMENTS_POST` FOREIGN KEY (`POST_ID`) REFERENCES `POSTS` (`ID`) ON DELETE CASCADE,
+                    CONSTRAINT `FK_POST_COMMENTS_ACCOUNT` FOREIGN KEY (`USER_ID`) REFERENCES `ACCOUNTS` (`ID`) ON DELETE CASCADE
+                ) ENGINE=InnoDB;
+                """, cancellationToken);
             await SeedInitialAdminAsync(cancellationToken);
             _schemaReady = true;
         }

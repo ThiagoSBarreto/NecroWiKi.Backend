@@ -13,6 +13,7 @@ namespace NecroWiKi.Infrastructure.Persistence
         public DbSet<Account> PortalAccounts => Set<Account>();
         public DbSet<Post> Posts => Set<Post>();
         public DbSet<PostVote> PostVotes => Set<PostVote>();
+        public DbSet<PostComments> PostComments => Set<PostComments>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -56,6 +57,18 @@ namespace NecroWiKi.Infrastructure.Persistence
                 entity.Property(vote => vote.PostId).HasColumnName("POST_ID");
                 entity.Property(vote => vote.UserId).HasColumnName("USER_ID");
                 entity.Property(vote => vote.Value).HasColumnName("VALUE").HasColumnType("tinyint");
+            });
+
+            modelBuilder.Entity<PostComments>(entity =>
+            {
+                entity.ToTable("POST_COMMENTS");
+                entity.HasKey(comment => comment.CommentId);
+                entity.Property(comment => comment.CommentId).ValueGeneratedOnAdd();
+                entity.Property(comment => comment.CommentId).HasColumnName("COMMENT_ID");
+                entity.Property(comment => comment.UserId).HasColumnName("USER_ID");
+                entity.Property(comment => comment.PostId).HasColumnName("POST_ID");
+                entity.Property(comment => comment.CreatedAt).HasColumnName("CREATED_AT");
+                entity.Property(comment => comment.UpdatedAt).HasColumnName("UPDATED_AT");
             });
         }
 
