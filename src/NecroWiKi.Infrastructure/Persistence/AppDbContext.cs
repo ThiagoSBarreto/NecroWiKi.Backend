@@ -33,7 +33,7 @@ namespace NecroWiKi.Infrastructure.Persistence
 
             modelBuilder.Entity<SaveStateUser>(entity =>
             {
-                entity.ToTable("SAVE_STATE_USERS");
+                entity.ToTable("SAVE_STATE");
                 entity.HasKey(user => user.Id);
                 entity.Property(user => user.Id).HasColumnName("ID").HasColumnType("int(11)");
                 entity.Property(user => user.UserId).HasColumnName("UserId").HasColumnType("int(11)");
@@ -43,8 +43,8 @@ namespace NecroWiKi.Infrastructure.Persistence
             modelBuilder.Entity<Post>(entity =>
             {
                 entity.ToTable("POSTS");
-                entity.HasKey(post => post.Id);
-                entity.Property(post => post.Id).HasColumnName("ID");
+                entity.HasKey(post => post.PostId);
+                entity.Property(post => post.PostId).HasColumnName("POST_ID");
                 entity.Property(post => post.UserId).HasColumnName("USER_ID");
                 entity.Property(post => post.CreatedAt).HasColumnName("CREATED_AT");
                 entity.Property(post => post.UpdatedAt).HasColumnName("UPDATED_AT");

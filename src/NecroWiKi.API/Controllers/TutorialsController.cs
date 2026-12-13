@@ -69,11 +69,11 @@ namespace NecroWiKi.API.Controllers
 
             await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO `POST_VOTES` (`POST_ID`, `USER_ID`, `VALUE`)
-                VALUES ({post.Id}, {accountId}, {request.Value})
+                VALUES ({post.PostId}, {accountId}, {request.Value})
                 ON DUPLICATE KEY UPDATE `VALUE` = VALUES(`VALUE`);
                 """, cancellationToken);
-            Dictionary<int, TutorialVoteSummary> votes = await GetVoteSummariesAsync([post.Id], accountId, cancellationToken);
-            return Ok(votes[post.Id]);
+            Dictionary<int, TutorialVoteSummary> votes = await GetVoteSummariesAsync([post.PostId], accountId, cancellationToken);
+            return Ok(votes[post.PostId]);
         }
 
         [HttpGet("{slug}/images/{fileName}")]
@@ -130,7 +130,7 @@ namespace NecroWiKi.API.Controllers
             DateTime now = DateTime.UtcNow;
             PostComments comment = new()
             {
-                PostId = post.Id,
+                PostId = post.PostId,
                 UserId = accountId,
                 CreatedAt = now,
                 UpdatedAt = now
@@ -184,7 +184,7 @@ namespace NecroWiKi.API.Controllers
             Post? post = await FindPost(slug);
             if (post is null) return NotFound();
             PostComments? comment = await _dbContext.PostComments
-                .SingleOrDefaultAsync(item => item.PostId == post.Id && item.CommentId == commentId, cancellationToken);
+                .SingleOrDefaultAsync(item => item.PostId == post.PostId && item.CommentId == commentId, cancellationToken);
             if (comment is null) return NotFound();
             if (comment.UserId != accountId && !User.IsInRole("Admin")) return Forbid();
 
@@ -239,7 +239,7 @@ namespace NecroWiKi.API.Controllers
             try
             {
                 tutorial = await _tutorialService.CreateTutorial(
-                    post.Id, accountId, User.Identity?.Name ?? "", title, category,
+                    post.PostId, accountId, User.Identity?.Name ?? "", title, category,
                     summary, videoUrl, markdownFile, images);
             }
             catch (ArgumentException exception)
@@ -330,7 +330,7 @@ namespace NecroWiKi.API.Controllers
             int[] ids = tutorials.Select(tutorial =>
                 TryGetPostId(tutorial.Slug, out int id) ? id : 0).Where(id => id > 0).Distinct().ToArray();
             Dictionary<int, Post> posts = await _dbContext.Posts.AsNoTracking()
-                .Where(post => ids.Contains(post.Id)).ToDictionaryAsync(post => post.Id);
+                .Where(post => ids.Contains(post.PostId)).ToDictionaryAsync(post => post.PostId);
             Dictionary<int, TutorialVoteSummary> votes = await GetVoteSummariesAsync(ids, accountId);
             Dictionary<int, int> commentCounts = await _dbContext.PostComments.AsNoTracking()
                 .Where(comment => ids.Contains(comment.PostId))
@@ -379,7 +379,7 @@ namespace NecroWiKi.API.Controllers
 
         private Task<Post?> FindPost(string slug) =>
             TryGetPostId(slug, out int id)
-                ? _dbContext.Posts.SingleOrDefaultAsync(post => post.Id == id)
+                ? _dbContext.Posts.SingleOrDefaultAsync(post => post.PostId == id)
                 : Task.FromResult<Post?>(null);
     }
 
