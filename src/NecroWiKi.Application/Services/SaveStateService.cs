@@ -15,9 +15,9 @@ public class SaveStateService : ISaveStateService
             configuration["SaveStates:Path"] ?? Path.Combine(AppContext.BaseDirectory, "SaveStates"));
     }
 
-    public async Task SaveAsync(Guid browserId, string gameKey, Stream content, CancellationToken cancellationToken)
+    public async Task SaveAsync(int accountId, string gameKey, Stream content, CancellationToken cancellationToken)
     {
-        string path = GetSavePath(browserId, gameKey);
+        string path = GetSavePath(accountId, gameKey);
         string directory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(directory);
 
@@ -46,10 +46,10 @@ public class SaveStateService : ISaveStateService
         }
     }
 
-    public Task<Stream?> LoadAsync(Guid browserId, string gameKey, CancellationToken cancellationToken)
+    public Task<Stream?> LoadAsync(int accountId, string gameKey, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        string path = GetSavePath(browserId, gameKey);
+        string path = GetSavePath(accountId, gameKey);
         Stream? stream = File.Exists(path)
             ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true)
             : null;
@@ -57,62 +57,11 @@ public class SaveStateService : ISaveStateService
         return Task.FromResult(stream);
     }
 
-    public async Task MergeAsync(Guid sourceUuid, Guid targetUuid, CancellationToken cancellationToken)
+    private string GetSavePath(int accountId, string gameKey)
     {
-        if (sourceUuid == targetUuid)
-        {
-            return;
-        }
-
-        string sourceDirectory = Path.Combine(_rootPath, sourceUuid.ToString("N"));
-        if (!Directory.Exists(sourceDirectory))
-        {
-            return;
-        }
-
-        string targetDirectory = Path.Combine(_rootPath, targetUuid.ToString("N"));
-        Directory.CreateDirectory(targetDirectory);
-
-        foreach (string sourcePath in Directory.EnumerateFiles(sourceDirectory, "*.state"))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string targetPath = Path.Combine(targetDirectory, Path.GetFileName(sourcePath));
-            if (File.Exists(targetPath))
-            {
-                continue;
-            }
-
-            string temporaryPath = Path.Combine(targetDirectory, $"{Guid.NewGuid():N}.tmp");
-            try
-            {
-                await using (var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
-                await using (var target = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-                {
-                    await source.CopyToAsync(target, cancellationToken);
-                }
-
-                try
-                {
-                    File.Move(temporaryPath, targetPath);
-                }
-                catch (IOException) when (File.Exists(targetPath))
-                {
-                }
-            }
-            finally
-            {
-                if (File.Exists(temporaryPath))
-                {
-                    File.Delete(temporaryPath);
-                }
-            }
-        }
-    }
-
-    private string GetSavePath(Guid browserId, string gameKey)
-    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(accountId);
         byte[] keyHash = SHA256.HashData(Encoding.UTF8.GetBytes(gameKey));
         string fileName = Convert.ToHexString(keyHash).ToLowerInvariant() + ".state";
-        return Path.Combine(_rootPath, browserId.ToString("N"), fileName);
+        return Path.Combine(_rootPath, accountId.ToString(System.Globalization.CultureInfo.InvariantCulture), fileName);
     }
 }

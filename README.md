@@ -86,7 +86,9 @@ Configure these environment variables before starting the API:
 
 The bootstrap account is created only when the portal account table is empty. Public registration can create only `User` accounts. Do not commit real values; `.env.example` contains placeholders for Docker Compose.
 
-The first authentication request creates the `PORTAL_ACCOUNTS` table if needed. You can also apply `database/PORTAL_ACCOUNTS.sql` manually; the script is idempotent. The database account needs `CREATE TABLE` permission only if relying on automatic creation. The JWT is checked against the current account status and role on each authenticated request, so disabling an account or changing its role invalidates existing tokens immediately. ROM catalog reads remain public for Guest arcade access; ROM writes require Admin. Save-state endpoints require a matching authenticated portal account ID.
+The existing `ACCOUNTS` and `SAVE_STATE_USERS` tables are required. The first authentication request creates the `POSTS` table if needed, so the database account needs `CREATE TABLE` permission. A `SAVE_STATE_USERS` row is created with each account. Account IDs are numeric; changing an account's role invalidates its existing JWTs. Accounts with posts cannot be deleted until their posts are removed.
+
+Save states are stored under the numeric account ID, and tutorial files under the numeric post ID. Earlier UUID-based saves and tutorial folders are not migrated and are not available through the new endpoints. Existing browser sessions must sign in again. ROM catalog reads remain public for Guest arcade access; ROM writes require Admin.
 
 ## Configuration
 

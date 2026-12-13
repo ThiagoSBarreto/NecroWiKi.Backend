@@ -8,7 +8,8 @@ namespace NecroWiKi.Application.Interfaces
         Task<List<TutorialListItem>> GetTutorials(string? category, string? search);
         Task<TutorialDocument?> GetTutorial(string slug);
         Task<TutorialDocument> CreateTutorial(
-            Guid ownerId,
+            int postId,
+            int ownerId,
             string ownerName,
             string title,
             string category,
