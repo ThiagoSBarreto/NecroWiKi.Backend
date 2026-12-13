@@ -27,8 +27,8 @@ namespace NecroWiKi.Application.Interfaces
             List<IFormFile>? images);
         Task<bool> DeleteTutorial(string slug);
         TutorialImage? GetImage(string slug, string fileName);
-        Task<string?> GetCommentMarkdown(string slug, int commentId);
-        Task SaveCommentMarkdown(string slug, int commentId, IFormFile markdownFile);
-        Task DeleteCommentMarkdown(string slug, int commentId);
+        Task<string?> GetCommentMarkdown(string slug, int commentId, bool isReply);
+        Task SaveCommentMarkdown(string slug, int commentId, bool isReply, IFormFile markdownFile);
+        Task DeleteCommentMarkdown(string slug, int commentId, bool isReply);
     }
 }

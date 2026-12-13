@@ -14,6 +14,8 @@ namespace NecroWiKi.Infrastructure.Persistence
         public DbSet<Post> Posts => Set<Post>();
         public DbSet<PostVote> PostVotes => Set<PostVote>();
         public DbSet<PostComments> PostComments => Set<PostComments>();
+        public DbSet<CommentsReply> CommentsReplies => Set<CommentsReply>();
+        public DbSet<CommentVote> CommentVotes => Set<CommentVote>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -69,6 +71,25 @@ namespace NecroWiKi.Infrastructure.Persistence
                 entity.Property(comment => comment.PostId).HasColumnName("POST_ID");
                 entity.Property(comment => comment.CreatedAt).HasColumnName("CREATED_AT");
                 entity.Property(comment => comment.UpdatedAt).HasColumnName("UPDATED_AT");
+                entity.Property(comment => comment.IsDeleted).HasColumnName("IS_DELETED");
+            });
+
+            modelBuilder.Entity<CommentsReply>(entity =>
+            {
+                entity.ToTable("COMMENTS_REPLY");
+                entity.HasKey(reply => reply.ReplyId);
+                entity.Property(reply => reply.ReplyId).ValueGeneratedNever();
+                entity.Property(reply => reply.ReplyId).HasColumnName("REPLY_ID");
+                entity.Property(reply => reply.CommentId).HasColumnName("COMMENT_ID");
+            });
+
+            modelBuilder.Entity<CommentVote>(entity =>
+            {
+                entity.ToTable("COMMENT_VOTES");
+                entity.HasKey(vote => new { vote.CommentId, vote.UserId });
+                entity.Property(vote => vote.CommentId).HasColumnName("COMMENT_ID");
+                entity.Property(vote => vote.UserId).HasColumnName("USER_ID");
+                entity.Property(vote => vote.Value).HasColumnName("VALUE").HasColumnType("tinyint");
             });
         }
 

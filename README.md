@@ -54,14 +54,15 @@ The main controllers expose the following routes:
 - `GET /api/tutorials/{slug}/images/{fileName}`
 - `PUT /api/tutorials/{slug}/vote` (authenticated; JSON `{ "value": 1 }` for upvote or `{ "value": -1 }` for downvote)
 - `GET /api/tutorials/{slug}/comments` (authenticated; comments are returned in creation order)
-- `POST /api/tutorials/{slug}/comments` (authenticated; multipart form with `markdownFile`)
+- `POST /api/tutorials/{slug}/comments` (authenticated; multipart form with `markdownFile` and optional `parentId`)
 - `PUT /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin; multipart form with `markdownFile`)
 - `DELETE /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin)
+- `PUT /api/tutorials/{slug}/comments/{commentId}/vote` (authenticated; JSON `{ "value": 1 }` or `{ "value": -1 }`)
 - `POST /api/tutorials` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl` and `images`)
 - `PUT /api/tutorials/{slug}` (owner or Admin)
 - `DELETE /api/tutorials/{slug}` (owner or Admin)
 
-Comment Markdown is stored as `<tutorial-directory>/comments/<comment-id>.md`; ownership and creation dates are stored in `POST_COMMENTS`.
+Comment Markdown is stored as `<tutorial-directory>/comments/<comment-id>.md`; replies use `comments/reply/<comment-id>.md`. Each reply is also a `POST_COMMENTS` row; `COMMENTS_REPLY` links its ID to its parent. Deleted comments remain as placeholders, and are excluded from counts. Comment votes are unique per account and comment. Apply `comment-replies-migration.sql` before deploying this version.
 
 ## Technology stack
 
@@ -93,7 +94,7 @@ Configure these environment variables before starting the API:
 
 The bootstrap account is created only when the portal account table is empty. Public registration can create only `User` accounts. Do not commit real values; `.env.example` contains placeholders for Docker Compose.
 
-The existing `ACCOUNTS` and `SAVE_STATE_USERS` tables are required. The first authentication request creates the `POSTS` and `POST_VOTES` tables if needed, so the database account needs `CREATE TABLE` permission. Votes are unique per account and post, and submitting the opposite value replaces the previous vote. Deleting a post or account also deletes its votes. A `SAVE_STATE_USERS` row is created with each account. Account IDs are numeric; changing an account's role invalidates its existing JWTs. Accounts with posts cannot be deleted until their posts are removed.
+The existing `ACCOUNTS` and `SAVE_STATE_USERS` tables are required. The first authentication request creates the `POSTS` and `POST_VOTES` tables if needed, so the database account needs `CREATE TABLE` permission. Votes are unique per account and post, and submitting the opposite value replaces the previous vote. Deleting a post or account also deletes its votes. A `SAVE_STATE_USERS` row is created with each account. Account IDs are numeric; changing an account's role invalidates its existing JWTs. Accounts with posts or comments (including removed comments) cannot be deleted, preserving comment threads.
 
 Save states are stored under the numeric account ID, and tutorial files under the numeric post ID. Earlier UUID-based saves and tutorial folders are not migrated and are not available through the new endpoints. Existing browser sessions must sign in again. ROM catalog reads remain public for Guest arcade access; ROM writes require Admin.
 

@@ -116,6 +116,8 @@ public sealed class PortalIdentityService
             throw new InvalidOperationException("O portal precisa manter pelo menos um Admin.");
         if (await _dbContext.Posts.AnyAsync(post => post.UserId == id, cancellationToken))
             throw new InvalidOperationException("Exclua os posts da conta antes de excluí-la.");
+        if (await _dbContext.PostComments.AnyAsync(comment => comment.UserId == id, cancellationToken))
+            throw new InvalidOperationException("Não é possível excluir uma conta com comentários, inclusive comentários removidos.");
 
         List<SaveStateUser> saves = await _dbContext.SaveStateUsers.Where(user => user.UserId == id).ToListAsync(cancellationToken);
         _dbContext.SaveStateUsers.RemoveRange(saves);
@@ -159,6 +161,7 @@ public sealed class PortalIdentityService
                     `USER_ID` int NOT NULL,
                     `CREATED_AT` datetime(6) NOT NULL,
                     `UPDATED_AT` datetime(6) NOT NULL,
+                    `IS_DELETED` tinyint(1) NOT NULL DEFAULT 0,
                     PRIMARY KEY (`COMMENT_ID`),
                     KEY `IX_POST_COMMENTS_POST_CREATED` (`POST_ID`, `CREATED_AT`, `COMMENT_ID`),
                     CONSTRAINT `FK_POST_COMMENTS_POST` FOREIGN KEY (`POST_ID`) REFERENCES `POSTS` (`ID`) ON DELETE CASCADE,
