@@ -53,9 +53,15 @@ The main controllers expose the following routes:
 - `GET /api/tutorials/{slug}`
 - `GET /api/tutorials/{slug}/images/{fileName}`
 - `PUT /api/tutorials/{slug}/vote` (authenticated; JSON `{ "value": 1 }` for upvote or `{ "value": -1 }` for downvote)
+- `GET /api/tutorials/{slug}/comments` (authenticated; comments are returned in creation order)
+- `POST /api/tutorials/{slug}/comments` (authenticated; multipart form with `markdownFile`)
+- `PUT /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin; multipart form with `markdownFile`)
+- `DELETE /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin)
 - `POST /api/tutorials` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl` and `images`)
 - `PUT /api/tutorials/{slug}` (owner or Admin)
 - `DELETE /api/tutorials/{slug}` (owner or Admin)
+
+Comment Markdown is stored as `<tutorial-directory>/comments/<comment-id>.md`; ownership and creation dates are stored in `POST_COMMENTS`.
 
 ## Technology stack
 

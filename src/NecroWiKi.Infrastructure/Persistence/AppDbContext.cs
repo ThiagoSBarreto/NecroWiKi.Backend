@@ -13,6 +13,7 @@ namespace NecroWiKi.Infrastructure.Persistence
         public DbSet<Account> PortalAccounts => Set<Account>();
         public DbSet<Post> Posts => Set<Post>();
         public DbSet<PostVote> PostVotes => Set<PostVote>();
+        public DbSet<PostComments> PostComments => Set<PostComments>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -32,7 +33,7 @@ namespace NecroWiKi.Infrastructure.Persistence
 
             modelBuilder.Entity<SaveStateUser>(entity =>
             {
-                entity.ToTable("SAVE_STATE_USERS");
+                entity.ToTable("SAVE_STATE");
                 entity.HasKey(user => user.Id);
                 entity.Property(user => user.Id).HasColumnName("ID").HasColumnType("int(11)");
                 entity.Property(user => user.UserId).HasColumnName("UserId").HasColumnType("int(11)");
@@ -42,8 +43,8 @@ namespace NecroWiKi.Infrastructure.Persistence
             modelBuilder.Entity<Post>(entity =>
             {
                 entity.ToTable("POSTS");
-                entity.HasKey(post => post.Id);
-                entity.Property(post => post.Id).HasColumnName("ID");
+                entity.HasKey(post => post.PostId);
+                entity.Property(post => post.PostId).HasColumnName("POST_ID");
                 entity.Property(post => post.UserId).HasColumnName("USER_ID");
                 entity.Property(post => post.CreatedAt).HasColumnName("CREATED_AT");
                 entity.Property(post => post.UpdatedAt).HasColumnName("UPDATED_AT");
@@ -56,6 +57,18 @@ namespace NecroWiKi.Infrastructure.Persistence
                 entity.Property(vote => vote.PostId).HasColumnName("POST_ID");
                 entity.Property(vote => vote.UserId).HasColumnName("USER_ID");
                 entity.Property(vote => vote.Value).HasColumnName("VALUE").HasColumnType("tinyint");
+            });
+
+            modelBuilder.Entity<PostComments>(entity =>
+            {
+                entity.ToTable("POST_COMMENTS");
+                entity.HasKey(comment => comment.CommentId);
+                entity.Property(comment => comment.CommentId).ValueGeneratedOnAdd();
+                entity.Property(comment => comment.CommentId).HasColumnName("COMMENT_ID");
+                entity.Property(comment => comment.UserId).HasColumnName("USER_ID");
+                entity.Property(comment => comment.PostId).HasColumnName("POST_ID");
+                entity.Property(comment => comment.CreatedAt).HasColumnName("CREATED_AT");
+                entity.Property(comment => comment.UpdatedAt).HasColumnName("UPDATED_AT");
             });
         }
 

@@ -16,5 +16,6 @@ namespace NecroWiKi.Application.Models
         public int Downvotes { get; set; }
         public bool Upvoted { get; set; }
         public bool Downvoted { get; set; }
+        public int Comments { get; set; }
     }
 }

@@ -10,6 +10,7 @@ namespace NecroWiKi.Application.Services
     public class TutorialService : ITutorialService
     {
         private const long MaxMarkdownBytes = 2L * 1024 * 1024;
+        private const long MaxCommentMarkdownBytes = 2L * 1024 * 1024;
         private const long MaxImageBytes = 10L * 1024 * 1024;
         private const int MaxImageCount = 12;
 
@@ -337,6 +338,68 @@ namespace NecroWiKi.Application.Services
             }
 
             return new TutorialImage { FilePath = imagePath, ContentType = contentType };
+        }
+
+        public async Task<string?> GetCommentMarkdown(string slug, int commentId)
+        {
+            string? path = GetCommentPath(slug, commentId);
+            return path is not null && File.Exists(path) ? await File.ReadAllTextAsync(path) : null;
+        }
+
+        public async Task SaveCommentMarkdown(string slug, int commentId, IFormFile markdownFile)
+        {
+            if (markdownFile is null || markdownFile.Length == 0 ||
+                markdownFile.Length > MaxCommentMarkdownBytes ||
+                !string.Equals(Path.GetExtension(markdownFile.FileName), ".md", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Envie um arquivo Markdown (.md) de até 2 MB.");
+            }
+
+            string? path = GetCommentPath(slug, commentId);
+            if (path is null)
+            {
+                throw new ArgumentException("Comentário inválido.");
+            }
+
+            string commentsDirectory = Path.GetDirectoryName(path)!;
+            Directory.CreateDirectory(commentsDirectory);
+            string temporaryPath = await SaveTemporaryFile(commentsDirectory, markdownFile);
+            try
+            {
+                File.Move(temporaryPath, path, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath))
+                {
+                    File.Delete(temporaryPath);
+                }
+            }
+        }
+
+        public Task DeleteCommentMarkdown(string slug, int commentId)
+        {
+            string? path = GetCommentPath(slug, commentId);
+            if (path is not null && File.Exists(path))
+            {
+                File.Delete(path);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        private string? GetCommentPath(string slug, int commentId)
+        {
+            if (!IsValidSlug(slug) || commentId <= 0)
+            {
+                return null;
+            }
+
+            string commentsRoot = Path.GetFullPath(Path.Combine(GetTutorialDirectory(slug), "comments"));
+            string path = Path.GetFullPath(Path.Combine(commentsRoot, $"{commentId}.md"));
+            return path.StartsWith(commentsRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                ? path
+                : null;
         }
 
         private string GetTutorialDirectory(string slug) => Path.Combine(_rootPath, slug);
