@@ -340,13 +340,13 @@ namespace NecroWiKi.Application.Services
             return new TutorialImage { FilePath = imagePath, ContentType = contentType };
         }
 
-        public async Task<string?> GetCommentMarkdown(string slug, int commentId)
+        public async Task<string?> GetCommentMarkdown(string slug, int commentId, bool isReply)
         {
-            string? path = GetCommentPath(slug, commentId);
+            string? path = GetCommentPath(slug, commentId, isReply);
             return path is not null && File.Exists(path) ? await File.ReadAllTextAsync(path) : null;
         }
 
-        public async Task SaveCommentMarkdown(string slug, int commentId, IFormFile markdownFile)
+        public async Task SaveCommentMarkdown(string slug, int commentId, bool isReply, IFormFile markdownFile)
         {
             if (markdownFile is null || markdownFile.Length == 0 ||
                 markdownFile.Length > MaxCommentMarkdownBytes ||
@@ -355,7 +355,7 @@ namespace NecroWiKi.Application.Services
                 throw new ArgumentException("Envie um arquivo Markdown (.md) de até 2 MB.");
             }
 
-            string? path = GetCommentPath(slug, commentId);
+            string? path = GetCommentPath(slug, commentId, isReply);
             if (path is null)
             {
                 throw new ArgumentException("Comentário inválido.");
@@ -377,9 +377,9 @@ namespace NecroWiKi.Application.Services
             }
         }
 
-        public Task DeleteCommentMarkdown(string slug, int commentId)
+        public Task DeleteCommentMarkdown(string slug, int commentId, bool isReply)
         {
-            string? path = GetCommentPath(slug, commentId);
+            string? path = GetCommentPath(slug, commentId, isReply);
             if (path is not null && File.Exists(path))
             {
                 File.Delete(path);
@@ -388,14 +388,16 @@ namespace NecroWiKi.Application.Services
             return Task.CompletedTask;
         }
 
-        private string? GetCommentPath(string slug, int commentId)
+        private string? GetCommentPath(string slug, int commentId, bool isReply)
         {
             if (!IsValidSlug(slug) || commentId <= 0)
             {
                 return null;
             }
 
-            string commentsRoot = Path.GetFullPath(Path.Combine(GetTutorialDirectory(slug), "comments"));
+            string commentsRoot = Path.GetFullPath(isReply
+                ? Path.Combine(GetTutorialDirectory(slug), "comments", "reply")
+                : Path.Combine(GetTutorialDirectory(slug), "comments"));
             string path = Path.GetFullPath(Path.Combine(commentsRoot, $"{commentId}.md"));
             return path.StartsWith(commentsRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                 ? path

@@ -87,11 +87,14 @@ namespace NecroWiKi.API.Controllers
         [HttpGet("{slug}/comments")]
         public async Task<IActionResult> GetComments([FromRoute] string slug, CancellationToken cancellationToken)
         {
+            if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
             if (await FindPost(slug) is null) return NotFound();
             int postId = int.Parse(slug, CultureInfo.InvariantCulture);
             List<TutorialComment> comments = await (
                 from comment in _dbContext.PostComments.AsNoTracking()
                 join account in _dbContext.PortalAccounts.AsNoTracking() on comment.UserId equals account.Id
+                join reply in _dbContext.CommentsReplies.AsNoTracking() on comment.CommentId equals reply.ReplyId into replies
+                from reply in replies.DefaultIfEmpty()
                 where comment.PostId == postId
                 orderby comment.CreatedAt, comment.CommentId
                 select new TutorialComment
@@ -100,15 +103,23 @@ namespace NecroWiKi.API.Controllers
                     OwnerId = comment.UserId,
                     OwnerName = account.UserName,
                     CreatedAt = comment.CreatedAt,
-                    UpdatedAt = comment.UpdatedAt
+                    UpdatedAt = comment.UpdatedAt,
+                    ParentId = reply == null ? null : reply.CommentId,
+                    IsDeleted = comment.IsDeleted
                 }).ToListAsync(cancellationToken);
 
+            Dictionary<int, TutorialVoteSummary> votes = await GetCommentVoteSummariesAsync(
+                comments.Select(comment => comment.Id).ToArray(), accountId, cancellationToken);
             foreach (TutorialComment comment in comments)
             {
                 comment.CreatedAt = DateTime.SpecifyKind(comment.CreatedAt, DateTimeKind.Utc);
                 comment.UpdatedAt = DateTime.SpecifyKind(comment.UpdatedAt, DateTimeKind.Utc);
-                comment.Markdown = await _tutorialService.GetCommentMarkdown(slug, comment.Id)
-                    ?? throw new FileNotFoundException($"O arquivo Markdown do comentário {comment.Id} não foi encontrado.");
+                if (!comment.IsDeleted)
+                {
+                    comment.Markdown = await _tutorialService.GetCommentMarkdown(slug, comment.Id, comment.ParentId.HasValue)
+                        ?? throw new FileNotFoundException($"O arquivo Markdown do comentário {comment.Id} não foi encontrado.");
+                    ApplyCommentVotes(comment, votes);
+                }
             }
 
             return Ok(comments);
@@ -121,11 +132,15 @@ namespace NecroWiKi.API.Controllers
         public async Task<IActionResult> CreateComment(
             [FromRoute] string slug,
             [FromForm] IFormFile markdownFile,
+            [FromForm] int? parentId,
             CancellationToken cancellationToken)
         {
             if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
             Post? post = await FindPost(slug);
             if (post is null) return NotFound();
+            if (parentId.HasValue && !await _dbContext.PostComments.AnyAsync(
+                item => item.PostId == post.PostId && item.CommentId == parentId.Value, cancellationToken))
+                return NotFound();
 
             DateTime now = DateTime.UtcNow;
             PostComments comment = new()
@@ -140,19 +155,28 @@ namespace NecroWiKi.API.Controllers
             await _dbContext.SaveChangesAsync(cancellationToken);
             try
             {
-                await _tutorialService.SaveCommentMarkdown(slug, comment.CommentId, markdownFile);
+                if (parentId.HasValue)
+                {
+                    _dbContext.CommentsReplies.Add(new CommentsReply
+                    {
+                        ReplyId = comment.CommentId,
+                        CommentId = parentId.Value
+                    });
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                }
+                await _tutorialService.SaveCommentMarkdown(slug, comment.CommentId, parentId.HasValue, markdownFile);
                 await transaction.CommitAsync(cancellationToken);
             }
             catch (ArgumentException exception)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId);
+                await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId, parentId.HasValue);
                 return BadRequest(new { message = exception.Message });
             }
             catch
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId);
+                await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId, parentId.HasValue);
                 throw;
             }
 
@@ -165,7 +189,8 @@ namespace NecroWiKi.API.Controllers
                 OwnerName = owner.UserName,
                 CreatedAt = DateTime.SpecifyKind(comment.CreatedAt, DateTimeKind.Utc),
                 UpdatedAt = DateTime.SpecifyKind(comment.UpdatedAt, DateTimeKind.Utc),
-                Markdown = await _tutorialService.GetCommentMarkdown(slug, comment.CommentId)
+                ParentId = parentId,
+                Markdown = await _tutorialService.GetCommentMarkdown(slug, comment.CommentId, parentId.HasValue)
                     ?? throw new FileNotFoundException($"O arquivo Markdown do comentário {comment.CommentId} não foi encontrado.")
             });
         }
@@ -187,10 +212,14 @@ namespace NecroWiKi.API.Controllers
                 .SingleOrDefaultAsync(item => item.PostId == post.PostId && item.CommentId == commentId, cancellationToken);
             if (comment is null) return NotFound();
             if (comment.UserId != accountId && !User.IsInRole("Admin")) return Forbid();
+            if (comment.IsDeleted) return NotFound();
+            int? parentId = await _dbContext.CommentsReplies.AsNoTracking()
+                .Where(reply => reply.ReplyId == commentId)
+                .Select(reply => (int?)reply.CommentId).SingleOrDefaultAsync(cancellationToken);
 
             try
             {
-                await _tutorialService.SaveCommentMarkdown(slug, comment.CommentId, markdownFile);
+                await _tutorialService.SaveCommentMarkdown(slug, comment.CommentId, parentId.HasValue, markdownFile);
             }
             catch (ArgumentException exception)
             {
@@ -201,16 +230,19 @@ namespace NecroWiKi.API.Controllers
             await _dbContext.SaveChangesAsync(cancellationToken);
             Account owner = await _dbContext.PortalAccounts.AsNoTracking()
                 .SingleAsync(account => account.Id == comment.UserId, cancellationToken);
-            return Ok(new TutorialComment
+            TutorialComment result = new()
             {
                 Id = comment.CommentId,
                 OwnerId = comment.UserId,
                 OwnerName = owner.UserName,
                 CreatedAt = DateTime.SpecifyKind(comment.CreatedAt, DateTimeKind.Utc),
                 UpdatedAt = DateTime.SpecifyKind(comment.UpdatedAt, DateTimeKind.Utc),
-                Markdown = await _tutorialService.GetCommentMarkdown(slug, comment.CommentId)
+                ParentId = parentId,
+                Markdown = await _tutorialService.GetCommentMarkdown(slug, comment.CommentId, parentId.HasValue)
                     ?? throw new FileNotFoundException($"O arquivo Markdown do comentário {comment.CommentId} não foi encontrado.")
-            });
+            };
+            ApplyCommentVotes(result, await GetCommentVoteSummariesAsync([commentId], accountId, cancellationToken));
+            return Ok(result);
         }
 
         [HttpDelete("{slug}/comments/{commentId:int}")]
@@ -230,10 +262,38 @@ namespace NecroWiKi.API.Controllers
             if (comment is null) return NotFound();
             if (comment.UserId != accountId && !User.IsInRole("Admin")) return Forbid();
 
-            await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId);
-            _dbContext.PostComments.Remove(comment);
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            bool isReply = await _dbContext.CommentsReplies.AsNoTracking()
+                .AnyAsync(reply => reply.ReplyId == commentId, cancellationToken);
+            if (!comment.IsDeleted)
+            {
+                comment.IsDeleted = true;
+                comment.UpdatedAt = DateTime.UtcNow;
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+            await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId, isReply);
             return NoContent();
+        }
+
+        [HttpPut("{slug}/comments/{commentId:int}/vote")]
+        public async Task<IActionResult> VoteComment(
+            [FromRoute] string slug, [FromRoute] int commentId,
+            [FromBody] TutorialVoteRequest request, CancellationToken cancellationToken)
+        {
+            if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
+            if (request.Value is not (1 or -1))
+                return BadRequest(new { message = "O voto deve ser 1 ou -1." });
+            Post? post = await FindPost(slug);
+            if (post is null || !await _dbContext.PostComments.AnyAsync(
+                comment => comment.PostId == post.PostId && comment.CommentId == commentId && !comment.IsDeleted,
+                cancellationToken)) return NotFound();
+
+            await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO `COMMENT_VOTES` (`COMMENT_ID`, `USER_ID`, `VALUE`)
+                VALUES ({commentId}, {accountId}, {request.Value})
+                ON DUPLICATE KEY UPDATE `VALUE` = VALUES(`VALUE`);
+                """, cancellationToken);
+            Dictionary<int, TutorialVoteSummary> votes = await GetCommentVoteSummariesAsync([commentId], accountId, cancellationToken);
+            return Ok(votes[commentId]);
         }
 
         [HttpPost]
@@ -356,7 +416,7 @@ namespace NecroWiKi.API.Controllers
                 .Where(post => ids.Contains(post.PostId)).ToDictionaryAsync(post => post.PostId);
             Dictionary<int, TutorialVoteSummary> votes = await GetVoteSummariesAsync(ids, accountId);
             Dictionary<int, int> commentCounts = await _dbContext.PostComments.AsNoTracking()
-                .Where(comment => ids.Contains(comment.PostId))
+                .Where(comment => ids.Contains(comment.PostId) && !comment.IsDeleted)
                 .GroupBy(comment => comment.PostId)
                 .ToDictionaryAsync(group => group.Key, group => group.Count());
             tutorials.RemoveAll(tutorial =>
@@ -395,6 +455,32 @@ namespace NecroWiKi.API.Controllers
                     result => new TutorialVoteSummary(
                         result.Upvotes, result.Downvotes, result.Upvoted, result.Downvoted),
                     cancellationToken);
+
+        private Task<Dictionary<int, TutorialVoteSummary>> GetCommentVoteSummariesAsync(
+            int[] commentIds, int accountId, CancellationToken cancellationToken) =>
+            _dbContext.CommentVotes.AsNoTracking()
+                .Where(vote => commentIds.Contains(vote.CommentId))
+                .GroupBy(vote => vote.CommentId)
+                .Select(group => new
+                {
+                    CommentId = group.Key,
+                    Upvotes = group.Count(vote => vote.Value == 1),
+                    Downvotes = group.Count(vote => vote.Value == -1),
+                    Upvoted = group.Any(vote => vote.UserId == accountId && vote.Value == 1),
+                    Downvoted = group.Any(vote => vote.UserId == accountId && vote.Value == -1)
+                })
+                .ToDictionaryAsync(result => result.CommentId,
+                    result => new TutorialVoteSummary(result.Upvotes, result.Downvotes, result.Upvoted, result.Downvoted),
+                    cancellationToken);
+
+        private static void ApplyCommentVotes(TutorialComment comment, Dictionary<int, TutorialVoteSummary> votes)
+        {
+            if (!votes.TryGetValue(comment.Id, out TutorialVoteSummary? vote)) return;
+            comment.Upvotes = vote.Upvotes;
+            comment.Downvotes = vote.Downvotes;
+            comment.Upvoted = vote.Upvoted;
+            comment.Downvoted = vote.Downvoted;
+        }
 
         private static bool TryGetPostId(string slug, out int id) =>
             int.TryParse(slug, NumberStyles.None, CultureInfo.InvariantCulture, out id) &&
