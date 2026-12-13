@@ -56,6 +56,7 @@ The main controllers expose the following routes:
 - `GET /api/tutorials/{slug}/comments` (authenticated; comments are returned in creation order)
 - `POST /api/tutorials/{slug}/comments` (authenticated; multipart form with `markdownFile`)
 - `PUT /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin; multipart form with `markdownFile`)
+- `DELETE /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin)
 - `POST /api/tutorials` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl` and `images`)
 - `PUT /api/tutorials/{slug}` (owner or Admin)
 - `DELETE /api/tutorials/{slug}` (owner or Admin)

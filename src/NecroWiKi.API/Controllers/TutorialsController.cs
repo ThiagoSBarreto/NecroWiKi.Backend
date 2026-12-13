@@ -213,6 +213,29 @@ namespace NecroWiKi.API.Controllers
             });
         }
 
+        [HttpDelete("{slug}/comments/{commentId:int}")]
+        public async Task<IActionResult> DeleteComment(
+            [FromRoute] string slug,
+            [FromRoute] int commentId,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
+            Post? post = await FindPost(slug);
+            if (post is null) return NotFound();
+
+            PostComments? comment = await _dbContext.PostComments
+                .SingleOrDefaultAsync(
+                    item => item.PostId == post.PostId && item.CommentId == commentId,
+                    cancellationToken);
+            if (comment is null) return NotFound();
+            if (comment.UserId != accountId && !User.IsInRole("Admin")) return Forbid();
+
+            await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId);
+            _dbContext.PostComments.Remove(comment);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return NoContent();
+        }
+
         [HttpPost]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(MaxRequestBytes)]
