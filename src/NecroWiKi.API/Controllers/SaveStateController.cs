@@ -18,14 +18,14 @@ public class SaveStateController : ControllerBase
         _saveStateService = saveStateService;
     }
 
-    [HttpPut("{browserId:guid}")]
+    [HttpPut("{accountId:int:min(1)}")]
     [RequestSizeLimit(MaxSaveStateBytes)]
     public async Task<IActionResult> Save(
-        [FromRoute] Guid browserId,
+        [FromRoute] int accountId,
         [FromQuery] string gameKey,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out Guid accountId) || accountId != browserId)
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int authenticatedId) || authenticatedId != accountId)
         {
             return Forbid();
         }
@@ -40,17 +40,17 @@ public class SaveStateController : ControllerBase
             return StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
-        await _saveStateService.SaveAsync(browserId, gameKey, Request.Body, cancellationToken);
+        await _saveStateService.SaveAsync(accountId, gameKey, Request.Body, cancellationToken);
         return NoContent();
     }
 
-    [HttpGet("{browserId:guid}")]
+    [HttpGet("{accountId:int:min(1)}")]
     public async Task<IActionResult> Load(
-        [FromRoute] Guid browserId,
+        [FromRoute] int accountId,
         [FromQuery] string gameKey,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out Guid accountId) || accountId != browserId)
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int authenticatedId) || authenticatedId != accountId)
         {
             return Forbid();
         }
@@ -60,7 +60,7 @@ public class SaveStateController : ControllerBase
             return BadRequest();
         }
 
-        Stream? state = await _saveStateService.LoadAsync(browserId, gameKey, cancellationToken);
+        Stream? state = await _saveStateService.LoadAsync(accountId, gameKey, cancellationToken);
         return state is null ? NotFound() : File(state, "application/octet-stream");
     }
 }

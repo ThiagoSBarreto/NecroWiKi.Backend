@@ -44,7 +44,7 @@ public sealed class AuthController : ControllerBase
             PortalAuthResponse? response = await _identityService.LoginAsync(
                 request.UserName, request.Password, cancellationToken);
             return response is null
-                ? Unauthorized(new { message = "Usuário ou senha inválidos, ou conta inativa." })
+                ? Unauthorized(new { message = "Usuário ou senha inválidos." })
                 : Ok(response);
         }
         catch (ArgumentException exception)
@@ -58,7 +58,7 @@ public sealed class AuthController : ControllerBase
     public async Task<IActionResult> Me(CancellationToken cancellationToken)
     {
         string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return Guid.TryParse(id, out Guid accountId)
+        return int.TryParse(id, out int accountId) && accountId > 0
             ? Ok(await _identityService.GetAccountAsync(accountId, cancellationToken))
             : Unauthorized();
     }

@@ -42,16 +42,16 @@ public sealed class AdminAccountsController : ControllerBase
         }
     }
 
-    [HttpPut("{id:guid}")]
+    [HttpPut("{id:int:min(1)}")]
     public async Task<IActionResult> UpdateAccount(
-        [FromRoute] Guid id,
+        [FromRoute] int id,
         [FromBody] UpdatePortalAccountRequest request,
         CancellationToken cancellationToken)
     {
         try
         {
             PortalAccountSummary? account = await _identityService.UpdateAccountAsync(
-                id, request.Role, request.IsActive, request.NewPassword, cancellationToken);
+                id, request.Role, request.NewPassword, cancellationToken);
             return account is null ? NotFound() : Ok(account);
         }
         catch (ArgumentException exception)
@@ -64,13 +64,13 @@ public sealed class AdminAccountsController : ControllerBase
         }
     }
 
-    [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> DeleteAccount([FromRoute] Guid id, CancellationToken cancellationToken)
+    [HttpDelete("{id:int:min(1)}")]
+    public async Task<IActionResult> DeleteAccount([FromRoute] int id, CancellationToken cancellationToken)
     {
         try
         {
             string? requesterId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!Guid.TryParse(requesterId, out Guid accountId))
+            if (!int.TryParse(requesterId, out int accountId) || accountId <= 0)
             {
                 return Unauthorized();
             }

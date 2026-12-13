@@ -38,7 +38,6 @@ namespace NecroWiKi.API
             builder.Services.AddScoped<IGameSystemService, GameSystemService>();
             builder.Services.AddScoped<IDownloadService, DownloadService>();
             builder.Services.AddScoped<ISaveStateService, SaveStateService>();
-            builder.Services.AddScoped<ISaveStateIdentityService, SaveStateIdentityService>();
             builder.Services.AddScoped<PortalIdentityService>();
             builder.Services.Configure<TutorialStorageSettings>(builder.Configuration.GetSection("Tutorials"));
             builder.Services.AddScoped<ITutorialService, TutorialService>();
@@ -65,7 +64,7 @@ namespace NecroWiKi.API
                         {
                             string? accountIdClaim = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
                             string? roleClaim = context.Principal?.FindFirstValue(ClaimTypes.Role);
-                            if (!Guid.TryParse(accountIdClaim, out Guid accountId) || string.IsNullOrWhiteSpace(roleClaim))
+                            if (!int.TryParse(accountIdClaim, out int accountId) || accountId <= 0 || string.IsNullOrWhiteSpace(roleClaim))
                             {
                                 context.Fail("Token de conta inválido.");
                                 return;
@@ -77,7 +76,7 @@ namespace NecroWiKi.API
                                 accountId, context.HttpContext.RequestAborted);
                             if (account is null || !string.Equals(account.Role, roleClaim, StringComparison.Ordinal))
                             {
-                                context.Fail("Conta inativa ou papel revogado.");
+                                context.Fail("Conta inexistente ou papel revogado.");
                             }
                         }
                     };

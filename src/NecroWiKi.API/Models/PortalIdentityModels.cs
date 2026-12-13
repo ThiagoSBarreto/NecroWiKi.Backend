@@ -1,6 +1,6 @@
 namespace NecroWiKi.API.Models;
 
-public sealed record PortalAccountSummary(Guid Id, string UserName, string Role, bool IsActive, DateTime CreatedAtUtc);
+public sealed record PortalAccountSummary(int Id, string UserName, string Role);
 
 public sealed record PortalAuthResponse(string Token, DateTime ExpiresAtUtc, PortalAccountSummary Account);
 
@@ -26,6 +26,5 @@ public sealed class CreatePortalAccountRequest
 public sealed class UpdatePortalAccountRequest
 {
     public string? Role { get; init; }
-    public bool IsActive { get; init; }
     public string? NewPassword { get; init; }
 }

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
@@ -74,6 +73,10 @@ namespace NecroWiKi.Application.Services
             List<TutorialListItem> tutorials = new();
             foreach (string directory in Directory.EnumerateDirectories(_rootPath))
             {
+                if (!IsValidSlug(Path.GetFileName(directory)))
+                {
+                    continue;
+                }
                 TutorialMetadata? metadata = await ReadMetadata(directory);
                 if (metadata is null || (normalizedCategory is not null &&
                     !string.Equals(metadata.Category, normalizedCategory, StringComparison.OrdinalIgnoreCase)))
@@ -130,7 +133,8 @@ namespace NecroWiKi.Application.Services
         }
 
         public async Task<TutorialDocument> CreateTutorial(
-            Guid ownerId,
+            int postId,
+            int ownerId,
             string ownerName,
             string title,
             string category,
@@ -151,11 +155,8 @@ namespace NecroWiKi.Application.Services
             }
 
             List<(IFormFile File, string Name)> imageFiles = ValidateImages(images);
-            string slug = CreateSlug(normalizedTitle);
-            if (string.IsNullOrWhiteSpace(slug))
-            {
-                slug = $"tutorial-{Guid.NewGuid():N}";
-            }
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(postId);
+            string slug = postId.ToString(CultureInfo.InvariantCulture);
 
             Directory.CreateDirectory(_rootPath);
             string tutorialDirectory = GetTutorialDirectory(slug);
@@ -297,21 +298,21 @@ namespace NecroWiKi.Application.Services
             return await GetTutorial(slug);
         }
 
-        public async Task<bool> DeleteTutorial(string slug)
+        public Task<bool> DeleteTutorial(string slug)
         {
             if (!IsValidSlug(slug))
             {
-                return false;
+                return Task.FromResult(false);
             }
 
             string tutorialDirectory = GetTutorialDirectory(slug);
-            if (await ReadMetadata(tutorialDirectory) is null)
+            if (!Directory.Exists(tutorialDirectory))
             {
-                return false;
+                return Task.FromResult(false);
             }
 
             Directory.Delete(tutorialDirectory, recursive: true);
-            return true;
+            return Task.FromResult(true);
         }
 
         public TutorialImage? GetImage(string slug, string fileName)
@@ -474,40 +475,8 @@ namespace NecroWiKi.Application.Services
             return result;
         }
 
-        private static string CreateSlug(string title)
-        {
-            StringBuilder slug = new();
-            bool needsSeparator = false;
-
-            foreach (char character in title.Normalize(NormalizationForm.FormD))
-            {
-                UnicodeCategory category = CharUnicodeInfo.GetUnicodeCategory(character);
-                if (category == UnicodeCategory.NonSpacingMark)
-                {
-                    continue;
-                }
-
-                if (char.IsAsciiLetterOrDigit(character))
-                {
-                    if (needsSeparator && slug.Length > 0)
-                    {
-                        slug.Append('-');
-                    }
-
-                    slug.Append(char.ToLowerInvariant(character));
-                    needsSeparator = false;
-                }
-                else
-                {
-                    needsSeparator = true;
-                }
-            }
-
-            return slug.ToString();
-        }
-
         private static bool IsValidSlug(string slug) =>
-            !string.IsNullOrWhiteSpace(slug) && slug.Length <= 120 &&
-            slug.All(character => char.IsAsciiLetterOrDigit(character) || character == '-');
+            int.TryParse(slug, NumberStyles.None, CultureInfo.InvariantCulture, out int id) &&
+            id > 0 && slug == id.ToString(CultureInfo.InvariantCulture);
     }
 }
