@@ -25,7 +25,7 @@ namespace NecroWiKi.Infrastructure.Persistence
                 entity.HasKey(account => account.Id);
                 entity.Property(account => account.Id).HasColumnName("ID").HasColumnType("int(11)");
                 entity.Property(account => account.UserName).HasColumnName("USERNAME").HasMaxLength(32).IsRequired();
-                entity.Property(account => account.Password).HasColumnName("PASSWORD_HASH").HasMaxLength(255).IsRequired();
+                entity.Property(account => account.Password).HasColumnName("PASSWORD").HasMaxLength(255).IsRequired();
                 entity.Property(account => account.Role).HasColumnName("ROLE").HasMaxLength(16).IsRequired();
             });
 
