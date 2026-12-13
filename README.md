@@ -52,6 +52,7 @@ The main controllers expose the following routes:
 - `GET /api/tutorials?category={category}&q={search}` (authenticated)
 - `GET /api/tutorials/{slug}`
 - `GET /api/tutorials/{slug}/images/{fileName}`
+- `PUT /api/tutorials/{slug}/vote` (authenticated; JSON `{ "value": 1 }` for upvote or `{ "value": -1 }` for downvote)
 - `POST /api/tutorials` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl` and `images`)
 - `PUT /api/tutorials/{slug}` (owner or Admin)
 - `DELETE /api/tutorials/{slug}` (owner or Admin)
@@ -86,7 +87,7 @@ Configure these environment variables before starting the API:
 
 The bootstrap account is created only when the portal account table is empty. Public registration can create only `User` accounts. Do not commit real values; `.env.example` contains placeholders for Docker Compose.
 
-The existing `ACCOUNTS` and `SAVE_STATE_USERS` tables are required. The first authentication request creates the `POSTS` table if needed, so the database account needs `CREATE TABLE` permission. A `SAVE_STATE_USERS` row is created with each account. Account IDs are numeric; changing an account's role invalidates its existing JWTs. Accounts with posts cannot be deleted until their posts are removed.
+The existing `ACCOUNTS` and `SAVE_STATE_USERS` tables are required. The first authentication request creates the `POSTS` and `POST_VOTES` tables if needed, so the database account needs `CREATE TABLE` permission. Votes are unique per account and post, and submitting the opposite value replaces the previous vote. Deleting a post or account also deletes its votes. A `SAVE_STATE_USERS` row is created with each account. Account IDs are numeric; changing an account's role invalidates its existing JWTs. Accounts with posts cannot be deleted until their posts are removed.
 
 Save states are stored under the numeric account ID, and tutorial files under the numeric post ID. Earlier UUID-based saves and tutorial folders are not migrated and are not available through the new endpoints. Existing browser sessions must sign in again. ROM catalog reads remain public for Guest arcade access; ROM writes require Admin.
 

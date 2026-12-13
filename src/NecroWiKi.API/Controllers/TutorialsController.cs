@@ -27,32 +27,53 @@ namespace NecroWiKi.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetTutorials([FromQuery] string? category, [FromQuery] string? q)
         {
+            if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
+            List<TutorialListItem> tutorials;
             try
             {
-                List<TutorialListItem> tutorials = await _tutorialService.GetTutorials(category, q);
-                Dictionary<int, int> owners = await _dbContext.Posts.AsNoTracking()
-                    .ToDictionaryAsync(post => post.Id, post => post.UserId);
-                tutorials.RemoveAll(tutorial => !TryGetPostId(tutorial.Slug, out int id) || !owners.ContainsKey(id));
-                foreach (TutorialListItem tutorial in tutorials)
-                {
-                    tutorial.OwnerId = owners[int.Parse(tutorial.Slug, CultureInfo.InvariantCulture)];
-                }
-                return Ok(tutorials);
+                tutorials = await _tutorialService.GetTutorials(category, q);
             }
             catch (ArgumentException exception)
             {
                 return BadRequest(new { message = exception.Message });
             }
+            await EnrichTutorialsAsync(tutorials, accountId);
+            return Ok(tutorials);
         }
 
         [HttpGet("{slug}")]
         public async Task<IActionResult> GetTutorial([FromRoute] string slug)
         {
+            if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
             Post? post = await FindPost(slug);
             if (post is null) return NotFound();
             TutorialDocument? tutorial = await _tutorialService.GetTutorial(slug);
-            if (tutorial is not null) tutorial.OwnerId = post.UserId;
+            if (tutorial is not null)
+            {
+                await EnrichTutorialsAsync([tutorial], accountId);
+            }
             return tutorial is null ? NotFound() : Ok(tutorial);
+        }
+
+        [HttpPut("{slug}/vote")]
+        public async Task<IActionResult> Vote(
+            [FromRoute] string slug,
+            [FromBody] TutorialVoteRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
+            if (request.Value is not (1 or -1))
+                return BadRequest(new { message = "O voto deve ser 1 ou -1." });
+            Post? post = await FindPost(slug);
+            if (post is null) return NotFound();
+
+            await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO `POST_VOTES` (`POST_ID`, `USER_ID`, `VALUE`)
+                VALUES ({post.Id}, {accountId}, {request.Value})
+                ON DUPLICATE KEY UPDATE `VALUE` = VALUES(`VALUE`);
+                """, cancellationToken);
+            Dictionary<int, TutorialVoteSummary> votes = await GetVoteSummariesAsync([post.Id], accountId, cancellationToken);
+            return Ok(votes[post.Id]);
         }
 
         [HttpGet("{slug}/images/{fileName}")]
@@ -101,6 +122,7 @@ namespace NecroWiKi.API.Controllers
                 return Conflict(new { message = exception.Message });
             }
             await transaction.CommitAsync();
+            await EnrichTutorialsAsync([tutorial], accountId);
             return CreatedAtAction(nameof(GetTutorial), new { slug = tutorial.Slug }, tutorial);
         }
 
@@ -117,6 +139,7 @@ namespace NecroWiKi.API.Controllers
             [FromForm] IFormFile? markdownFile,
             [FromForm] List<IFormFile>? images)
         {
+            if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
             Post? post = await FindPost(slug);
             if (post is null)
             {
@@ -136,7 +159,7 @@ namespace NecroWiKi.API.Controllers
                 {
                     post.UpdatedAt = DateTime.UtcNow;
                     await _dbContext.SaveChangesAsync();
-                    updated.OwnerId = post.UserId;
+                    await EnrichTutorialsAsync([updated], accountId);
                 }
                 return updated is null ? NotFound() : Ok(updated);
             }
@@ -173,6 +196,49 @@ namespace NecroWiKi.API.Controllers
         private bool TryGetCurrentAccount(out int accountId) =>
             int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out accountId) && accountId > 0;
 
+        private async Task EnrichTutorialsAsync(List<TutorialListItem> tutorials, int accountId)
+        {
+            int[] ids = tutorials.Select(tutorial =>
+                TryGetPostId(tutorial.Slug, out int id) ? id : 0).Where(id => id > 0).Distinct().ToArray();
+            Dictionary<int, Post> posts = await _dbContext.Posts.AsNoTracking()
+                .Where(post => ids.Contains(post.Id)).ToDictionaryAsync(post => post.Id);
+            Dictionary<int, TutorialVoteSummary> votes = await GetVoteSummariesAsync(ids, accountId);
+            tutorials.RemoveAll(tutorial =>
+                !TryGetPostId(tutorial.Slug, out int id) || !posts.ContainsKey(id));
+            foreach (TutorialListItem tutorial in tutorials)
+            {
+                int id = int.Parse(tutorial.Slug, CultureInfo.InvariantCulture);
+                Post post = posts[id];
+                TutorialVoteSummary summary = votes.GetValueOrDefault(id) ?? new(0, 0, false, false);
+                tutorial.Id = id;
+                tutorial.OwnerId = post.UserId;
+                tutorial.CreatedAt = DateTime.SpecifyKind(post.CreatedAt, DateTimeKind.Utc);
+                tutorial.Upvotes = summary.Upvotes;
+                tutorial.Downvotes = summary.Downvotes;
+                tutorial.Upvoted = summary.Upvoted;
+                tutorial.Downvoted = summary.Downvoted;
+            }
+        }
+
+        private Task<Dictionary<int, TutorialVoteSummary>> GetVoteSummariesAsync(
+            int[] postIds, int accountId, CancellationToken cancellationToken = default) =>
+            _dbContext.PostVotes.AsNoTracking()
+                .Where(vote => postIds.Contains(vote.PostId))
+                .GroupBy(vote => vote.PostId)
+                .Select(group => new
+                {
+                    PostId = group.Key,
+                    Upvotes = group.Count(vote => vote.Value == 1),
+                    Downvotes = group.Count(vote => vote.Value == -1),
+                    Upvoted = group.Any(vote => vote.UserId == accountId && vote.Value == 1),
+                    Downvoted = group.Any(vote => vote.UserId == accountId && vote.Value == -1)
+                })
+                .ToDictionaryAsync(
+                    result => result.PostId,
+                    result => new TutorialVoteSummary(
+                        result.Upvotes, result.Downvotes, result.Upvoted, result.Downvoted),
+                    cancellationToken);
+
         private static bool TryGetPostId(string slug, out int id) =>
             int.TryParse(slug, NumberStyles.None, CultureInfo.InvariantCulture, out id) &&
             id > 0 && slug == id.ToString(CultureInfo.InvariantCulture);
@@ -182,4 +248,11 @@ namespace NecroWiKi.API.Controllers
                 ? _dbContext.Posts.SingleOrDefaultAsync(post => post.Id == id)
                 : Task.FromResult<Post?>(null);
     }
+
+    public sealed class TutorialVoteRequest
+    {
+        public int Value { get; init; }
+    }
+
+    public sealed record TutorialVoteSummary(int Upvotes, int Downvotes, bool Upvoted, bool Downvoted);
 }

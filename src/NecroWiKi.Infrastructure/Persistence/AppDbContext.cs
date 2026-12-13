@@ -12,6 +12,7 @@ namespace NecroWiKi.Infrastructure.Persistence
         public DbSet<SaveStateUser> SaveStateUsers => Set<SaveStateUser>();
         public DbSet<Account> PortalAccounts => Set<Account>();
         public DbSet<Post> Posts => Set<Post>();
+        public DbSet<PostVote> PostVotes => Set<PostVote>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -46,6 +47,15 @@ namespace NecroWiKi.Infrastructure.Persistence
                 entity.Property(post => post.UserId).HasColumnName("USER_ID");
                 entity.Property(post => post.CreatedAt).HasColumnName("CREATED_AT");
                 entity.Property(post => post.UpdatedAt).HasColumnName("UPDATED_AT");
+            });
+
+            modelBuilder.Entity<PostVote>(entity =>
+            {
+                entity.ToTable("POST_VOTES");
+                entity.HasKey(vote => new { vote.PostId, vote.UserId });
+                entity.Property(vote => vote.PostId).HasColumnName("POST_ID");
+                entity.Property(vote => vote.UserId).HasColumnName("USER_ID");
+                entity.Property(vote => vote.Value).HasColumnName("VALUE").HasColumnType("tinyint");
             });
         }
 
