@@ -28,8 +28,10 @@ namespace NecroWiKi.Application.Interfaces
             IFormFile? markdownFile,
             List<IFormFile>? images,
             IFormFile? coverImage,
-            bool removeCoverImage);
+            bool removeCoverImage,
+            List<string>? removeImages = null);
         Task<bool> DeleteBlog(string slug);
+        List<string> GetImageNames(string slug);
         BlogImage? GetImage(string slug, string fileName);
         Task<BlogImage?> GetCoverImage(string slug);
         Task<string?> GetCommentMarkdown(string slug, int commentId, bool isReply);
