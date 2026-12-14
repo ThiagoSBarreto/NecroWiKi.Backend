@@ -108,7 +108,7 @@ The application reads endpoint and database configuration from the `appsettings.
 - logger settings;
 - connection strings for WoW and Ragnarok services;
 - game settings and shared storage paths;
-- tutorial storage path (`Tutorials:RootPath`, default `/games/TUTORIALS`).
+- post storage path (`Posts:RootPath`, configured as `/Blog`).
 
 ## Docker Compose
 
@@ -130,6 +130,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - /path/to/Games:/games
+      - /path/to/Blog:/Blog
 
 networks:
   necro_network:
@@ -141,7 +142,8 @@ The backend compose file should define:
 - the API port (`6018:8080`);
 - the container name (`necro_wiki_api`);
 - the same Docker network used by the frontend (`necro_network`);
-- the shared games folder mount (`/path/to/Games:/games`).
+- the shared games folder mount (`/path/to/Games:/games`);
+- the persistent posts folder mount (`/path/to/Blog:/Blog`).
 
 Before using Compose, copy `.env.example` to `.env` and replace the placeholders with a unique JWT signing key and initial Admin credentials.
 
@@ -161,16 +163,19 @@ The mounted games directory must follow the expected structure:
 
 That structure lets the API expose ROM and cover resources by system.
 
-Tutorials are stored alongside the games directory so they persist through the existing `/games` volume:
+Posts are stored under the configured root, grouped by creation year and month (UTC):
 
 ```text
-/games/TUTORIALS/{slug}/
+/Blog/{YYYY}/{MM}/{post-id}/
   metadata.json
   index.md
   images/
+  comments/
 ```
 
-Markdown image links are relative to the tutorial directory, for example `![Map](images/map.png)`. Uploaded images may be PNG, JPG, GIF, or WebP. The optional video URL must point directly to an MP4, WebM, or OGG file.
+Move existing numeric post directories into their creation year and two-digit month before using this layout, keeping each directory's contents and ID intact. Each post ID must appear only once. The ID must still correspond to its database record.
+
+Markdown image links are relative to the post directory, for example `![Map](images/map.png)`. Uploaded images may be PNG, JPG, GIF, or WebP. The optional video URL must point directly to an MP4, WebM, or OGG file.
 
 ## Settings and database connections
 

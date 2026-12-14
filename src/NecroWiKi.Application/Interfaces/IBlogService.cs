@@ -9,6 +9,7 @@ namespace NecroWiKi.Application.Interfaces
         Task<BlogDocument?> GetBlog(string slug);
         Task<BlogDocument> CreateBlog(
             int postId,
+            DateTimeOffset createdAt,
             int ownerId,
             string ownerName,
             string title,

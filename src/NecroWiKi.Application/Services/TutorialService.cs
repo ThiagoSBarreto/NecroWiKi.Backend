@@ -72,11 +72,18 @@ namespace NecroWiKi.Application.Services
             }
 
             List<BlogListItem> blogs = new();
-            foreach (string directory in Directory.EnumerateDirectories(_rootPath))
+            HashSet<string> slugs = new(StringComparer.Ordinal);
+            foreach (string directory in EnumerateMonthDirectories()
+                .SelectMany(monthDirectory => Directory.EnumerateDirectories(monthDirectory)))
             {
-                if (!IsValidSlug(Path.GetFileName(directory)))
+                string slug = Path.GetFileName(directory);
+                if (!IsValidSlug(slug))
                 {
                     continue;
+                }
+                if (!slugs.Add(slug))
+                {
+                    throw new InvalidOperationException($"O post {slug} existe em mais de uma pasta.");
                 }
                 BlogMetadata? metadata = await ReadMetadata(directory);
                 if (metadata is null || (normalizedCategory is not null &&
@@ -114,7 +121,8 @@ namespace NecroWiKi.Application.Services
                 return null;
             }
 
-            string directory = GetBlogDirectory(slug);
+            string? directory = GetBlogDirectory(slug);
+            if (directory is null) return null;
             BlogMetadata? metadata = await ReadMetadata(directory);
             string markdownPath = Path.Combine(directory, "index.md");
             if (metadata is null || !File.Exists(markdownPath))
@@ -140,6 +148,7 @@ namespace NecroWiKi.Application.Services
 
         public async Task<BlogDocument> CreateBlog(
             int postId,
+            DateTimeOffset createdAt,
             int ownerId,
             string ownerName,
             string title,
@@ -166,15 +175,18 @@ namespace NecroWiKi.Application.Services
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(postId);
             string slug = postId.ToString(CultureInfo.InvariantCulture);
 
-            Directory.CreateDirectory(_rootPath);
-            string BlogDirectory = GetBlogDirectory(slug);
-            if (Directory.Exists(BlogDirectory))
+            if (GetBlogDirectory(slug) is not null)
             {
                 throw new InvalidOperationException("Já existe um blog com esse título.");
             }
 
-            string stagingDirectory = Path.Combine(_rootPath, $".{slug}-{Guid.NewGuid():N}.tmp");
-            DateTimeOffset now = DateTimeOffset.UtcNow;
+            DateTimeOffset now = createdAt.ToUniversalTime();
+            string monthDirectory = Path.Combine(_rootPath,
+                now.ToString("yyyy", CultureInfo.InvariantCulture),
+                now.ToString("MM", CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(monthDirectory);
+            string BlogDirectory = Path.Combine(monthDirectory, slug);
+            string stagingDirectory = Path.Combine(monthDirectory, $".{slug}-{Guid.NewGuid():N}.tmp");
             BlogMetadata metadata = new()
             {
                 Slug = slug,
@@ -245,7 +257,8 @@ namespace NecroWiKi.Application.Services
                 return null;
             }
 
-            string BlogDirectory = GetBlogDirectory(slug);
+            string? BlogDirectory = GetBlogDirectory(slug);
+            if (BlogDirectory is null) return null;
             BlogMetadata? metadata = await ReadMetadata(BlogDirectory);
             if (metadata is null)
             {
@@ -347,8 +360,8 @@ namespace NecroWiKi.Application.Services
                 return Task.FromResult(false);
             }
 
-            string BlogDirectory = GetBlogDirectory(slug);
-            if (!Directory.Exists(BlogDirectory))
+            string? BlogDirectory = GetBlogDirectory(slug);
+            if (BlogDirectory is null)
             {
                 return Task.FromResult(false);
             }
@@ -371,8 +384,10 @@ namespace NecroWiKi.Application.Services
                 return null;
             }
 
-            string imagePath = Path.GetFullPath(Path.Combine(GetBlogDirectory(slug), "images", fileName));
-            string imageRoot = Path.GetFullPath(Path.Combine(GetBlogDirectory(slug), "images")) + Path.DirectorySeparatorChar;
+            string? directory = GetBlogDirectory(slug);
+            if (directory is null) return null;
+            string imagePath = Path.GetFullPath(Path.Combine(directory, "images", fileName));
+            string imageRoot = Path.GetFullPath(Path.Combine(directory, "images")) + Path.DirectorySeparatorChar;
             if (!imagePath.StartsWith(imageRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(imagePath))
             {
                 return null;
@@ -384,7 +399,8 @@ namespace NecroWiKi.Application.Services
         public async Task<BlogImage?> GetCoverImage(string slug)
         {
             if (!IsValidSlug(slug)) return null;
-            string directory = GetBlogDirectory(slug);
+            string? directory = GetBlogDirectory(slug);
+            if (directory is null) return null;
             BlogMetadata? metadata = await ReadMetadata(directory);
             string? fileName = metadata?.CoverImageFileName;
             if (fileName is null || !IsCoverFileName(fileName)) return null;
@@ -449,16 +465,53 @@ namespace NecroWiKi.Application.Services
                 return null;
             }
 
+            string? directory = GetBlogDirectory(slug);
+            if (directory is null) return null;
             string commentsRoot = Path.GetFullPath(isReply
-                ? Path.Combine(GetBlogDirectory(slug), "comments", "reply")
-                : Path.Combine(GetBlogDirectory(slug), "comments"));
+                ? Path.Combine(directory, "comments", "reply")
+                : Path.Combine(directory, "comments"));
             string path = Path.GetFullPath(Path.Combine(commentsRoot, $"{commentId}.md"));
             return path.StartsWith(commentsRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                 ? path
                 : null;
         }
 
-        private string GetBlogDirectory(string slug) => Path.Combine(_rootPath, slug);
+        private IEnumerable<string> EnumerateMonthDirectories()
+        {
+            if (!Directory.Exists(_rootPath)) yield break;
+
+            foreach (string yearDirectory in Directory.EnumerateDirectories(_rootPath))
+            {
+                string year = Path.GetFileName(yearDirectory);
+                if (year.Length != 4 ||
+                    !int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int yearNumber) ||
+                    yearNumber < 1)
+                    continue;
+
+                foreach (string monthDirectory in Directory.EnumerateDirectories(yearDirectory))
+                {
+                    string month = Path.GetFileName(monthDirectory);
+                    if (month.Length == 2 &&
+                        int.TryParse(month, NumberStyles.None, CultureInfo.InvariantCulture, out int monthNumber) &&
+                        monthNumber is >= 1 and <= 12)
+                        yield return monthDirectory;
+                }
+            }
+        }
+
+        private string? GetBlogDirectory(string slug)
+        {
+            string? result = null;
+            foreach (string monthDirectory in EnumerateMonthDirectories())
+            {
+                string candidate = Path.Combine(monthDirectory, slug);
+                if (!Directory.Exists(candidate)) continue;
+                if (result is not null)
+                    throw new InvalidOperationException($"O post {slug} existe em mais de uma pasta.");
+                result = candidate;
+            }
+            return result;
+        }
 
         private static async Task<string> SaveTemporaryFile(string directory, IFormFile file)
         {

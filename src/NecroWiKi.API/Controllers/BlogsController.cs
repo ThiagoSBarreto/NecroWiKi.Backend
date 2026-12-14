@@ -331,7 +331,7 @@ namespace NecroWiKi.API.Controllers
             try
             {
                 blog = await _blogService.CreateBlog(
-                    post.PostId, accountId, User.Identity?.Name ?? "", title, category,
+                    post.PostId, new DateTimeOffset(now), accountId, User.Identity?.Name ?? "", title, category,
                     summary, videoUrl, markdownFile, images, coverImage);
             }
             catch (ArgumentException exception)
