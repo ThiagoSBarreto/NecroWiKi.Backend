@@ -49,19 +49,20 @@ The main controllers expose the following routes:
 - `GET /api/GameSystem/{system}/rom/{fileName}`
 - `POST /api/GameSystem/{system}/upload`
 - `PUT /api/GameSystem/{system}/roms/{currentName}`
-- `GET /api/tutorials?category={category}&q={search}` (authenticated)
-- `GET /api/tutorials/{slug}`
-- `GET /api/tutorials/{slug}/images/{fileName}`
-- `GET /api/tutorials/{slug}/cover` (authenticated cover image)
-- `PUT /api/tutorials/{slug}/vote` (authenticated; JSON `{ "value": 1 }` for upvote or `{ "value": -1 }` for downvote)
-- `GET /api/tutorials/{slug}/comments` (authenticated; comments are returned in creation order)
-- `POST /api/tutorials/{slug}/comments` (authenticated; multipart form with `markdownFile` and optional `parentId`)
-- `PUT /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin; multipart form with `markdownFile`)
-- `DELETE /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin)
-- `PUT /api/tutorials/{slug}/comments/{commentId}/vote` (authenticated; JSON `{ "value": 1 }` or `{ "value": -1 }`)
-- `POST /api/tutorials` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl`, `images` and `coverImage`)
-- `PUT /api/tutorials/{slug}` (owner or Admin; optional `coverImage` replaces the cover and `removeCoverImage=true` removes it)
-- `DELETE /api/tutorials/{slug}` (owner or Admin)
+- `GET /api/blogs?category={category}&q={search}` (authenticated)
+- `GET /api/blogs/{slug}`
+- `GET /api/blogs/{slug}/images/{fileName}`
+- `GET /api/blogs/{slug}/images` (authenticated list of uploaded image filenames)
+- `GET /api/blogs/{slug}/cover` (authenticated cover image)
+- `PUT /api/blogs/{slug}/vote` (authenticated; JSON `{ "value": 1 }` for upvote or `{ "value": -1 }` for downvote)
+- `GET /api/blogs/{slug}/comments` (authenticated; comments are returned in creation order)
+- `POST /api/blogs/{slug}/comments` (authenticated; multipart form with `markdownFile` and optional `parentId`)
+- `PUT /api/blogs/{slug}/comments/{commentId}` (comment owner or Admin; multipart form with `markdownFile`)
+- `DELETE /api/blogs/{slug}/comments/{commentId}` (comment owner or Admin)
+- `PUT /api/blogs/{slug}/comments/{commentId}/vote` (authenticated; JSON `{ "value": 1 }` or `{ "value": -1 }`)
+- `POST /api/blogs` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl`, `images` and `coverImage`)
+- `PUT /api/blogs/{slug}` (owner or Admin; optional `coverImage` replaces the cover, `removeCoverImage=true` removes it, and repeated `removeImages` fields remove content images)
+- `DELETE /api/blogs/{slug}` (owner or Admin)
 
 Comment Markdown is stored as `<tutorial-directory>/comments/<comment-id>.md`; replies use `comments/reply/<comment-id>.md`. Each reply is also a `POST_COMMENTS` row; `COMMENTS_REPLY` links its ID to its parent. Deleted comments remain as placeholders, and are excluded from counts. Comment votes are unique per account and comment. Apply `comment-replies-migration.sql` before deploying this version.
 

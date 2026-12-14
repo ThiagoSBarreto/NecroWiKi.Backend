@@ -84,6 +84,13 @@ namespace NecroWiKi.API.Controllers
             return image is null ? NotFound() : PhysicalFile(image.FilePath, image.ContentType);
         }
 
+        [HttpGet("{slug}/images")]
+        public async Task<IActionResult> GetImages([FromRoute] string slug)
+        {
+            if (await FindPost(slug) is null) return NotFound();
+            return Ok(_blogService.GetImageNames(slug));
+        }
+
         [HttpGet("{slug}/cover")]
         public async Task<IActionResult> GetCoverImage([FromRoute] string slug)
         {
@@ -360,7 +367,8 @@ namespace NecroWiKi.API.Controllers
             [FromForm] IFormFile? markdownFile,
             [FromForm] List<IFormFile>? images,
             [FromForm] IFormFile? coverImage,
-            [FromForm] bool removeCoverImage = false)
+            [FromForm] bool removeCoverImage = false,
+            [FromForm] List<string>? removeImages = null)
         {
             if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
             Post? post = await FindPost(slug);
@@ -377,7 +385,7 @@ namespace NecroWiKi.API.Controllers
             try
             {
                 BlogDocument? updated = await _blogService.UpdateBlog(
-                    slug, title, category, summary, videoUrl, markdownFile, images, coverImage, removeCoverImage);
+                    slug, title, category, summary, videoUrl, markdownFile, images, coverImage, removeCoverImage, removeImages);
                 if (updated is not null)
                 {
                     post.UpdatedAt = DateTime.UtcNow;

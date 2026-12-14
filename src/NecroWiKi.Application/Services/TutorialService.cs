@@ -250,7 +250,8 @@ namespace NecroWiKi.Application.Services
             IFormFile? markdownFile,
             List<IFormFile>? images,
             IFormFile? coverImage,
-            bool removeCoverImage)
+            bool removeCoverImage,
+            List<string>? removeImages = null)
         {
             if (!IsValidSlug(slug))
             {
@@ -277,10 +278,19 @@ namespace NecroWiKi.Application.Services
             }
 
             List<(IFormFile File, string Name)> imageFiles = ValidateImages(images);
+            List<string> imageNamesToRemove = ValidateImageNames(removeImages, imageFiles);
             string? coverName = ValidateCoverImage(coverImage);
             if (coverImage is not null && removeCoverImage)
             {
                 throw new ArgumentException("Não é possível enviar e remover a capa ao mesmo tempo.");
+            }
+            string imagesPath = Path.Combine(BlogDirectory, "images");
+            foreach (string fileName in imageNamesToRemove)
+            {
+                if (!File.Exists(Path.Combine(imagesPath, fileName)))
+                {
+                    throw new ArgumentException($"A imagem {fileName} não existe neste post.");
+                }
             }
             string? previousCover = metadata.CoverImageFileName;
             List<string> temporaryFiles = new();
@@ -297,7 +307,6 @@ namespace NecroWiKi.Application.Services
 
                 if (imageFiles.Count > 0)
                 {
-                    string imagesPath = Path.Combine(BlogDirectory, "images");
                     Directory.CreateDirectory(imagesPath);
                     foreach ((IFormFile file, string name) in imageFiles)
                     {
@@ -333,6 +342,10 @@ namespace NecroWiKi.Application.Services
                 await File.WriteAllTextAsync(temporaryMetadata, JsonSerializer.Serialize(metadata, JsonOptions));
                 File.Move(temporaryMetadata, Path.Combine(BlogDirectory, "metadata.json"), overwrite: true);
                 temporaryFiles.Remove(temporaryMetadata);
+                foreach (string fileName in imageNamesToRemove)
+                {
+                    File.Delete(Path.Combine(imagesPath, fileName));
+                }
                 if (previousCover is not null && previousCover != metadata.CoverImageFileName &&
                     IsCoverFileName(previousCover))
                 {
@@ -394,6 +407,27 @@ namespace NecroWiKi.Application.Services
             }
 
             return new BlogImage { FilePath = imagePath, ContentType = contentType };
+        }
+
+        public List<string> GetImageNames(string slug)
+        {
+            if (!IsValidSlug(slug)) return new List<string>();
+            string? directory = GetBlogDirectory(slug);
+            if (directory is null) return new List<string>();
+            string imagesPath = Path.Combine(directory, "images");
+            if (!Directory.Exists(imagesPath)) return new List<string>();
+
+            List<string> names = new();
+            foreach (string path in Directory.EnumerateFiles(imagesPath))
+            {
+                string fileName = Path.GetFileName(path);
+                if (ImageContentTypes.ContainsKey(Path.GetExtension(fileName)))
+                {
+                    names.Add(fileName);
+                }
+            }
+            names.Sort(StringComparer.OrdinalIgnoreCase);
+            return names;
         }
 
         public async Task<BlogImage?> GetCoverImage(string slug)
@@ -646,6 +680,41 @@ namespace NecroWiKi.Application.Services
             }
 
             return result;
+        }
+
+        private static List<string> ValidateImageNames(
+            List<string>? imageNames,
+            List<(IFormFile File, string Name)> uploadedImages)
+        {
+            if (imageNames is null || imageNames.Count == 0)
+            {
+                return new List<string>();
+            }
+
+            if (imageNames.Count > MaxImageCount)
+            {
+                throw new ArgumentException($"Remova no máximo {MaxImageCount} imagens por atualização.");
+            }
+
+            HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> uploadedNames = new(
+                uploadedImages.Select(image => image.Name),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (string fileName in imageNames)
+            {
+                if (string.IsNullOrWhiteSpace(fileName) ||
+                    !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) ||
+                    fileName.Contains('/') || fileName.Contains('\\') ||
+                    !ImageContentTypes.ContainsKey(Path.GetExtension(fileName)) ||
+                    !names.Add(fileName) ||
+                    uploadedNames.Contains(fileName))
+                {
+                    throw new ArgumentException("As imagens a remover devem ter nomes válidos e não podem ser enviadas na mesma atualização.");
+                }
+            }
+
+            return imageNames;
         }
 
         private static string? ValidateCoverImage(IFormFile? image)
