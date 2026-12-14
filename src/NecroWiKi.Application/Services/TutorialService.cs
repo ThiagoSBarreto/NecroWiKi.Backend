@@ -12,7 +12,6 @@ namespace NecroWiKi.Application.Services
         private const long MaxMarkdownBytes = 2L * 1024 * 1024;
         private const long MaxCommentMarkdownBytes = 2L * 1024 * 1024;
         private const long MaxImageBytes = 10L * 1024 * 1024;
-        private const int MaxImageCount = 12;
 
         private static readonly HashSet<string> Categories = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -656,11 +655,6 @@ namespace NecroWiKi.Application.Services
                 return new List<(IFormFile, string)>();
             }
 
-            if (images.Count > MaxImageCount)
-            {
-                throw new ArgumentException($"Envie no máximo {MaxImageCount} imagens por blog.");
-            }
-
             List<(IFormFile File, string Name)> result = new();
             HashSet<string> fileNames = new(StringComparer.OrdinalIgnoreCase);
 
@@ -689,11 +683,6 @@ namespace NecroWiKi.Application.Services
             if (imageNames is null || imageNames.Count == 0)
             {
                 return new List<string>();
-            }
-
-            if (imageNames.Count > MaxImageCount)
-            {
-                throw new ArgumentException($"Remova no máximo {MaxImageCount} imagens por atualização.");
             }
 
             HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
