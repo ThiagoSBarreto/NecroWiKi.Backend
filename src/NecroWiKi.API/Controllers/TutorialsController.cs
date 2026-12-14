@@ -84,6 +84,14 @@ namespace NecroWiKi.API.Controllers
             return image is null ? NotFound() : PhysicalFile(image.FilePath, image.ContentType);
         }
 
+        [HttpGet("{slug}/cover")]
+        public async Task<IActionResult> GetCoverImage([FromRoute] string slug)
+        {
+            if (await FindPost(slug) is null) return NotFound();
+            TutorialImage? image = await _tutorialService.GetCoverImage(slug);
+            return image is null ? NotFound() : PhysicalFile(image.FilePath, image.ContentType);
+        }
+
         [HttpGet("{slug}/comments")]
         public async Task<IActionResult> GetComments([FromRoute] string slug, CancellationToken cancellationToken)
         {
@@ -306,7 +314,8 @@ namespace NecroWiKi.API.Controllers
             [FromForm] string summary,
             [FromForm] string? videoUrl,
             [FromForm] IFormFile markdownFile,
-            [FromForm] List<IFormFile>? images)
+            [FromForm] List<IFormFile>? images,
+            [FromForm] IFormFile? coverImage)
         {
             if (!TryGetCurrentAccount(out int accountId))
             {
@@ -323,7 +332,7 @@ namespace NecroWiKi.API.Controllers
             {
                 tutorial = await _tutorialService.CreateTutorial(
                     post.PostId, accountId, User.Identity?.Name ?? "", title, category,
-                    summary, videoUrl, markdownFile, images);
+                    summary, videoUrl, markdownFile, images, coverImage);
             }
             catch (ArgumentException exception)
             {
@@ -349,7 +358,9 @@ namespace NecroWiKi.API.Controllers
             [FromForm] string summary,
             [FromForm] string? videoUrl,
             [FromForm] IFormFile? markdownFile,
-            [FromForm] List<IFormFile>? images)
+            [FromForm] List<IFormFile>? images,
+            [FromForm] IFormFile? coverImage,
+            [FromForm] bool removeCoverImage = false)
         {
             if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
             Post? post = await FindPost(slug);
@@ -366,7 +377,7 @@ namespace NecroWiKi.API.Controllers
             try
             {
                 TutorialDocument? updated = await _tutorialService.UpdateTutorial(
-                    slug, title, category, summary, videoUrl, markdownFile, images);
+                    slug, title, category, summary, videoUrl, markdownFile, images, coverImage, removeCoverImage);
                 if (updated is not null)
                 {
                     post.UpdatedAt = DateTime.UtcNow;

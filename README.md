@@ -52,17 +52,20 @@ The main controllers expose the following routes:
 - `GET /api/tutorials?category={category}&q={search}` (authenticated)
 - `GET /api/tutorials/{slug}`
 - `GET /api/tutorials/{slug}/images/{fileName}`
+- `GET /api/tutorials/{slug}/cover` (authenticated cover image)
 - `PUT /api/tutorials/{slug}/vote` (authenticated; JSON `{ "value": 1 }` for upvote or `{ "value": -1 }` for downvote)
 - `GET /api/tutorials/{slug}/comments` (authenticated; comments are returned in creation order)
 - `POST /api/tutorials/{slug}/comments` (authenticated; multipart form with `markdownFile` and optional `parentId`)
 - `PUT /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin; multipart form with `markdownFile`)
 - `DELETE /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin)
 - `PUT /api/tutorials/{slug}/comments/{commentId}/vote` (authenticated; JSON `{ "value": 1 }` or `{ "value": -1 }`)
-- `POST /api/tutorials` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl` and `images`)
-- `PUT /api/tutorials/{slug}` (owner or Admin)
+- `POST /api/tutorials` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl`, `images` and `coverImage`)
+- `PUT /api/tutorials/{slug}` (owner or Admin; optional `coverImage` replaces the cover and `removeCoverImage=true` removes it)
 - `DELETE /api/tutorials/{slug}` (owner or Admin)
 
 Comment Markdown is stored as `<tutorial-directory>/comments/<comment-id>.md`; replies use `comments/reply/<comment-id>.md`. Each reply is also a `POST_COMMENTS` row; `COMMENTS_REPLY` links its ID to its parent. Deleted comments remain as placeholders, and are excluded from counts. Comment votes are unique per account and comment. Apply `comment-replies-migration.sql` before deploying this version.
+
+The optional cover is stored in the post directory as `background_image` with its original image extension. PNG, JPG, GIF and WebP files up to 10 MB are accepted. List responses include `hasCoverImage` and a bounded Markdown `contentPreview`.
 
 ## Technology stack
 

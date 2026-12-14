@@ -85,19 +85,23 @@ namespace NecroWiKi.Application.Services
                     continue;
                 }
 
+                string markdownPath = Path.Combine(directory, "index.md");
+                if (!File.Exists(markdownPath))
+                {
+                    continue;
+                }
+                string markdown = await File.ReadAllTextAsync(markdownPath);
                 if (!string.IsNullOrWhiteSpace(normalizedSearch) &&
                     !metadata.Title.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) &&
-                    !metadata.Summary.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase))
+                    !metadata.Summary.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) &&
+                    !markdown.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase))
                 {
-                    string markdownPath = Path.Combine(directory, "index.md");
-                    if (!File.Exists(markdownPath) || !(await File.ReadAllTextAsync(markdownPath))
-                        .Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
+                    continue;
                 }
 
-                tutorials.Add(ToListItem(metadata));
+                TutorialListItem item = ToListItem(metadata);
+                item.ContentPreview = markdown[..Math.Min(markdown.Length, 1000)];
+                tutorials.Add(item);
             }
 
             return tutorials.OrderByDescending(tutorial => tutorial.UpdatedAt).ToList();
@@ -125,6 +129,7 @@ namespace NecroWiKi.Application.Services
                 Title = listItem.Title,
                 Category = listItem.Category,
                 Summary = listItem.Summary,
+                HasCoverImage = listItem.HasCoverImage,
                 VideoUrl = listItem.VideoUrl,
                 OwnerId = listItem.OwnerId,
                 OwnerName = listItem.OwnerName,
@@ -142,7 +147,8 @@ namespace NecroWiKi.Application.Services
             string summary,
             string? videoUrl,
             IFormFile markdownFile,
-            List<IFormFile>? images)
+            List<IFormFile>? images,
+            IFormFile? coverImage)
         {
             string normalizedTitle = ValidateTitle(title);
             string normalizedCategory = ValidateCategory(category);
@@ -156,6 +162,7 @@ namespace NecroWiKi.Application.Services
             }
 
             List<(IFormFile File, string Name)> imageFiles = ValidateImages(images);
+            string? coverName = ValidateCoverImage(coverImage);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(postId);
             string slug = postId.ToString(CultureInfo.InvariantCulture);
 
@@ -174,6 +181,7 @@ namespace NecroWiKi.Application.Services
                 Title = normalizedTitle,
                 Category = normalizedCategory,
                 Summary = normalizedSummary,
+                CoverImageFileName = coverName,
                 VideoUrl = normalizedVideoUrl,
                 OwnerId = ownerId,
                 OwnerName = ownerName,
@@ -196,6 +204,12 @@ namespace NecroWiKi.Application.Services
                     string imagePath = Path.Combine(stagingDirectory, "images", name);
                     await using FileStream stream = new(imagePath, FileMode.CreateNew);
                     await file.CopyToAsync(stream);
+                }
+
+                if (coverImage is not null && coverName is not null)
+                {
+                    await using FileStream stream = new(Path.Combine(stagingDirectory, coverName), FileMode.CreateNew);
+                    await coverImage.CopyToAsync(stream);
                 }
 
                 string metadataPath = Path.Combine(stagingDirectory, "metadata.json");
@@ -222,7 +236,9 @@ namespace NecroWiKi.Application.Services
             string summary,
             string? videoUrl,
             IFormFile? markdownFile,
-            List<IFormFile>? images)
+            List<IFormFile>? images,
+            IFormFile? coverImage,
+            bool removeCoverImage)
         {
             if (!IsValidSlug(slug))
             {
@@ -248,6 +264,12 @@ namespace NecroWiKi.Application.Services
             }
 
             List<(IFormFile File, string Name)> imageFiles = ValidateImages(images);
+            string? coverName = ValidateCoverImage(coverImage);
+            if (coverImage is not null && removeCoverImage)
+            {
+                throw new ArgumentException("Não é possível enviar e remover a capa ao mesmo tempo.");
+            }
+            string? previousCover = metadata.CoverImageFileName;
             List<string> temporaryFiles = new();
 
             try
@@ -271,6 +293,20 @@ namespace NecroWiKi.Application.Services
                         File.Move(temporaryImage, Path.Combine(imagesPath, name), overwrite: true);
                         temporaryFiles.Remove(temporaryImage);
                     }
+
+                }
+
+                if (coverImage is not null && coverName is not null)
+                {
+                    string temporaryCover = await SaveTemporaryFile(tutorialDirectory, coverImage);
+                    temporaryFiles.Add(temporaryCover);
+                    File.Move(temporaryCover, Path.Combine(tutorialDirectory, coverName), overwrite: true);
+                    temporaryFiles.Remove(temporaryCover);
+                    metadata.CoverImageFileName = coverName;
+                }
+                else if (removeCoverImage)
+                {
+                    metadata.CoverImageFileName = null;
                 }
 
                 metadata.Title = normalizedTitle;
@@ -284,6 +320,11 @@ namespace NecroWiKi.Application.Services
                 await File.WriteAllTextAsync(temporaryMetadata, JsonSerializer.Serialize(metadata, JsonOptions));
                 File.Move(temporaryMetadata, Path.Combine(tutorialDirectory, "metadata.json"), overwrite: true);
                 temporaryFiles.Remove(temporaryMetadata);
+                if (previousCover is not null && previousCover != metadata.CoverImageFileName &&
+                    IsCoverFileName(previousCover))
+                {
+                    File.Delete(Path.Combine(tutorialDirectory, previousCover));
+                }
             }
             finally
             {
@@ -338,6 +379,19 @@ namespace NecroWiKi.Application.Services
             }
 
             return new TutorialImage { FilePath = imagePath, ContentType = contentType };
+        }
+
+        public async Task<TutorialImage?> GetCoverImage(string slug)
+        {
+            if (!IsValidSlug(slug)) return null;
+            string directory = GetTutorialDirectory(slug);
+            TutorialMetadata? metadata = await ReadMetadata(directory);
+            string? fileName = metadata?.CoverImageFileName;
+            if (fileName is null || !IsCoverFileName(fileName)) return null;
+            string path = Path.Combine(directory, fileName);
+            return File.Exists(path)
+                ? new TutorialImage { FilePath = path, ContentType = ImageContentTypes[Path.GetExtension(fileName)] }
+                : null;
         }
 
         public async Task<string?> GetCommentMarkdown(string slug, int commentId, bool isReply)
@@ -451,6 +505,7 @@ namespace NecroWiKi.Application.Services
             Title = metadata.Title,
             Category = metadata.Category,
             Summary = metadata.Summary,
+            HasCoverImage = metadata.CoverImageFileName is not null && IsCoverFileName(metadata.CoverImageFileName),
             VideoUrl = metadata.VideoUrl,
             OwnerId = metadata.OwnerId,
             OwnerName = metadata.OwnerName,
@@ -539,6 +594,18 @@ namespace NecroWiKi.Application.Services
 
             return result;
         }
+
+        private static string? ValidateCoverImage(IFormFile? image)
+        {
+            if (image is null) return null;
+            List<(IFormFile File, string Name)> validated = ValidateImages([image]);
+            return "background_image" + Path.GetExtension(validated[0].Name).ToLowerInvariant();
+        }
+
+        private static bool IsCoverFileName(string fileName) =>
+            string.Equals(Path.GetFileNameWithoutExtension(fileName), "background_image", StringComparison.Ordinal) &&
+            string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) &&
+            ImageContentTypes.ContainsKey(Path.GetExtension(fileName));
 
         private static bool IsValidSlug(string slug) =>
             int.TryParse(slug, NumberStyles.None, CultureInfo.InvariantCulture, out int id) &&
