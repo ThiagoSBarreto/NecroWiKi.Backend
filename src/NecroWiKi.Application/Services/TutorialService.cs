@@ -7,7 +7,7 @@ using NecroWiKi.Application.Models;
 
 namespace NecroWiKi.Application.Services
 {
-    public class TutorialService : ITutorialService
+    public class Blogservice : IBlogService
     {
         private const long MaxMarkdownBytes = 2L * 1024 * 1024;
         private const long MaxCommentMarkdownBytes = 2L * 1024 * 1024;
@@ -47,12 +47,12 @@ namespace NecroWiKi.Application.Services
 
         private readonly string _rootPath;
 
-        public TutorialService(IOptions<TutorialStorageSettings> settings)
+        public Blogservice(IOptions<BlogstorageSettings> settings)
         {
             _rootPath = Path.GetFullPath(settings.Value.RootPath);
         }
 
-        public async Task<List<TutorialListItem>> GetTutorials(string? category, string? search)
+        public async Task<List<BlogListItem>> GetBlogs(string? category, string? search)
         {
             string? normalizedCategory = null;
             if (!string.IsNullOrWhiteSpace(category))
@@ -68,17 +68,17 @@ namespace NecroWiKi.Application.Services
 
             if (!Directory.Exists(_rootPath))
             {
-                return new List<TutorialListItem>();
+                return new List<BlogListItem>();
             }
 
-            List<TutorialListItem> tutorials = new();
+            List<BlogListItem> blogs = new();
             foreach (string directory in Directory.EnumerateDirectories(_rootPath))
             {
                 if (!IsValidSlug(Path.GetFileName(directory)))
                 {
                     continue;
                 }
-                TutorialMetadata? metadata = await ReadMetadata(directory);
+                BlogMetadata? metadata = await ReadMetadata(directory);
                 if (metadata is null || (normalizedCategory is not null &&
                     !string.Equals(metadata.Category, normalizedCategory, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -99,31 +99,31 @@ namespace NecroWiKi.Application.Services
                     continue;
                 }
 
-                TutorialListItem item = ToListItem(metadata);
+                BlogListItem item = ToListItem(metadata);
                 item.ContentPreview = markdown[..Math.Min(markdown.Length, 1000)];
-                tutorials.Add(item);
+                blogs.Add(item);
             }
 
-            return tutorials.OrderByDescending(tutorial => tutorial.UpdatedAt).ToList();
+            return blogs.OrderByDescending(blog => blog.UpdatedAt).ToList();
         }
 
-        public async Task<TutorialDocument?> GetTutorial(string slug)
+        public async Task<BlogDocument?> GetBlog(string slug)
         {
             if (!IsValidSlug(slug))
             {
                 return null;
             }
 
-            string directory = GetTutorialDirectory(slug);
-            TutorialMetadata? metadata = await ReadMetadata(directory);
+            string directory = GetBlogDirectory(slug);
+            BlogMetadata? metadata = await ReadMetadata(directory);
             string markdownPath = Path.Combine(directory, "index.md");
             if (metadata is null || !File.Exists(markdownPath))
             {
                 return null;
             }
 
-            TutorialListItem listItem = ToListItem(metadata);
-            return new TutorialDocument
+            BlogListItem listItem = ToListItem(metadata);
+            return new BlogDocument
             {
                 Slug = listItem.Slug,
                 Title = listItem.Title,
@@ -138,7 +138,7 @@ namespace NecroWiKi.Application.Services
             };
         }
 
-        public async Task<TutorialDocument> CreateTutorial(
+        public async Task<BlogDocument> CreateBlog(
             int postId,
             int ownerId,
             string ownerName,
@@ -167,15 +167,15 @@ namespace NecroWiKi.Application.Services
             string slug = postId.ToString(CultureInfo.InvariantCulture);
 
             Directory.CreateDirectory(_rootPath);
-            string tutorialDirectory = GetTutorialDirectory(slug);
-            if (Directory.Exists(tutorialDirectory))
+            string BlogDirectory = GetBlogDirectory(slug);
+            if (Directory.Exists(BlogDirectory))
             {
-                throw new InvalidOperationException("Já existe um tutorial com esse título.");
+                throw new InvalidOperationException("Já existe um blog com esse título.");
             }
 
             string stagingDirectory = Path.Combine(_rootPath, $".{slug}-{Guid.NewGuid():N}.tmp");
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            TutorialMetadata metadata = new()
+            BlogMetadata metadata = new()
             {
                 Slug = slug,
                 Title = normalizedTitle,
@@ -214,7 +214,7 @@ namespace NecroWiKi.Application.Services
 
                 string metadataPath = Path.Combine(stagingDirectory, "metadata.json");
                 await File.WriteAllTextAsync(metadataPath, JsonSerializer.Serialize(metadata, JsonOptions));
-                Directory.Move(stagingDirectory, tutorialDirectory);
+                Directory.Move(stagingDirectory, BlogDirectory);
             }
             catch
             {
@@ -226,10 +226,10 @@ namespace NecroWiKi.Application.Services
                 throw;
             }
 
-            return (await GetTutorial(slug))!;
+            return (await GetBlog(slug))!;
         }
 
-        public async Task<TutorialDocument?> UpdateTutorial(
+        public async Task<BlogDocument?> UpdateBlog(
             string slug,
             string title,
             string category,
@@ -245,8 +245,8 @@ namespace NecroWiKi.Application.Services
                 return null;
             }
 
-            string tutorialDirectory = GetTutorialDirectory(slug);
-            TutorialMetadata? metadata = await ReadMetadata(tutorialDirectory);
+            string BlogDirectory = GetBlogDirectory(slug);
+            BlogMetadata? metadata = await ReadMetadata(BlogDirectory);
             if (metadata is null)
             {
                 return null;
@@ -276,15 +276,15 @@ namespace NecroWiKi.Application.Services
             {
                 if (markdownFile is not null)
                 {
-                    string temporaryMarkdown = await SaveTemporaryFile(tutorialDirectory, markdownFile);
+                    string temporaryMarkdown = await SaveTemporaryFile(BlogDirectory, markdownFile);
                     temporaryFiles.Add(temporaryMarkdown);
-                    File.Move(temporaryMarkdown, Path.Combine(tutorialDirectory, "index.md"), overwrite: true);
+                    File.Move(temporaryMarkdown, Path.Combine(BlogDirectory, "index.md"), overwrite: true);
                     temporaryFiles.Remove(temporaryMarkdown);
                 }
 
                 if (imageFiles.Count > 0)
                 {
-                    string imagesPath = Path.Combine(tutorialDirectory, "images");
+                    string imagesPath = Path.Combine(BlogDirectory, "images");
                     Directory.CreateDirectory(imagesPath);
                     foreach ((IFormFile file, string name) in imageFiles)
                     {
@@ -298,9 +298,9 @@ namespace NecroWiKi.Application.Services
 
                 if (coverImage is not null && coverName is not null)
                 {
-                    string temporaryCover = await SaveTemporaryFile(tutorialDirectory, coverImage);
+                    string temporaryCover = await SaveTemporaryFile(BlogDirectory, coverImage);
                     temporaryFiles.Add(temporaryCover);
-                    File.Move(temporaryCover, Path.Combine(tutorialDirectory, coverName), overwrite: true);
+                    File.Move(temporaryCover, Path.Combine(BlogDirectory, coverName), overwrite: true);
                     temporaryFiles.Remove(temporaryCover);
                     metadata.CoverImageFileName = coverName;
                 }
@@ -315,15 +315,15 @@ namespace NecroWiKi.Application.Services
                 metadata.VideoUrl = normalizedVideoUrl;
                 metadata.UpdatedAt = DateTimeOffset.UtcNow;
 
-                string temporaryMetadata = Path.Combine(tutorialDirectory, $".{Guid.NewGuid():N}.tmp");
+                string temporaryMetadata = Path.Combine(BlogDirectory, $".{Guid.NewGuid():N}.tmp");
                 temporaryFiles.Add(temporaryMetadata);
                 await File.WriteAllTextAsync(temporaryMetadata, JsonSerializer.Serialize(metadata, JsonOptions));
-                File.Move(temporaryMetadata, Path.Combine(tutorialDirectory, "metadata.json"), overwrite: true);
+                File.Move(temporaryMetadata, Path.Combine(BlogDirectory, "metadata.json"), overwrite: true);
                 temporaryFiles.Remove(temporaryMetadata);
                 if (previousCover is not null && previousCover != metadata.CoverImageFileName &&
                     IsCoverFileName(previousCover))
                 {
-                    File.Delete(Path.Combine(tutorialDirectory, previousCover));
+                    File.Delete(Path.Combine(BlogDirectory, previousCover));
                 }
             }
             finally
@@ -337,27 +337,27 @@ namespace NecroWiKi.Application.Services
                 }
             }
 
-            return await GetTutorial(slug);
+            return await GetBlog(slug);
         }
 
-        public Task<bool> DeleteTutorial(string slug)
+        public Task<bool> DeleteBlog(string slug)
         {
             if (!IsValidSlug(slug))
             {
                 return Task.FromResult(false);
             }
 
-            string tutorialDirectory = GetTutorialDirectory(slug);
-            if (!Directory.Exists(tutorialDirectory))
+            string BlogDirectory = GetBlogDirectory(slug);
+            if (!Directory.Exists(BlogDirectory))
             {
                 return Task.FromResult(false);
             }
 
-            Directory.Delete(tutorialDirectory, recursive: true);
+            Directory.Delete(BlogDirectory, recursive: true);
             return Task.FromResult(true);
         }
 
-        public TutorialImage? GetImage(string slug, string fileName)
+        public BlogImage? GetImage(string slug, string fileName)
         {
             if (!IsValidSlug(slug) || string.IsNullOrWhiteSpace(fileName) ||
                 !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal))
@@ -371,26 +371,26 @@ namespace NecroWiKi.Application.Services
                 return null;
             }
 
-            string imagePath = Path.GetFullPath(Path.Combine(GetTutorialDirectory(slug), "images", fileName));
-            string imageRoot = Path.GetFullPath(Path.Combine(GetTutorialDirectory(slug), "images")) + Path.DirectorySeparatorChar;
+            string imagePath = Path.GetFullPath(Path.Combine(GetBlogDirectory(slug), "images", fileName));
+            string imageRoot = Path.GetFullPath(Path.Combine(GetBlogDirectory(slug), "images")) + Path.DirectorySeparatorChar;
             if (!imagePath.StartsWith(imageRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(imagePath))
             {
                 return null;
             }
 
-            return new TutorialImage { FilePath = imagePath, ContentType = contentType };
+            return new BlogImage { FilePath = imagePath, ContentType = contentType };
         }
 
-        public async Task<TutorialImage?> GetCoverImage(string slug)
+        public async Task<BlogImage?> GetCoverImage(string slug)
         {
             if (!IsValidSlug(slug)) return null;
-            string directory = GetTutorialDirectory(slug);
-            TutorialMetadata? metadata = await ReadMetadata(directory);
+            string directory = GetBlogDirectory(slug);
+            BlogMetadata? metadata = await ReadMetadata(directory);
             string? fileName = metadata?.CoverImageFileName;
             if (fileName is null || !IsCoverFileName(fileName)) return null;
             string path = Path.Combine(directory, fileName);
             return File.Exists(path)
-                ? new TutorialImage { FilePath = path, ContentType = ImageContentTypes[Path.GetExtension(fileName)] }
+                ? new BlogImage { FilePath = path, ContentType = ImageContentTypes[Path.GetExtension(fileName)] }
                 : null;
         }
 
@@ -450,15 +450,15 @@ namespace NecroWiKi.Application.Services
             }
 
             string commentsRoot = Path.GetFullPath(isReply
-                ? Path.Combine(GetTutorialDirectory(slug), "comments", "reply")
-                : Path.Combine(GetTutorialDirectory(slug), "comments"));
+                ? Path.Combine(GetBlogDirectory(slug), "comments", "reply")
+                : Path.Combine(GetBlogDirectory(slug), "comments"));
             string path = Path.GetFullPath(Path.Combine(commentsRoot, $"{commentId}.md"));
             return path.StartsWith(commentsRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                 ? path
                 : null;
         }
 
-        private string GetTutorialDirectory(string slug) => Path.Combine(_rootPath, slug);
+        private string GetBlogDirectory(string slug) => Path.Combine(_rootPath, slug);
 
         private static async Task<string> SaveTemporaryFile(string directory, IFormFile file)
         {
@@ -480,7 +480,7 @@ namespace NecroWiKi.Application.Services
             }
         }
 
-        private static async Task<TutorialMetadata?> ReadMetadata(string directory)
+        private static async Task<BlogMetadata?> ReadMetadata(string directory)
         {
             string metadataPath = Path.Combine(directory, "metadata.json");
             if (!File.Exists(metadataPath))
@@ -491,7 +491,7 @@ namespace NecroWiKi.Application.Services
             try
             {
                 string json = await File.ReadAllTextAsync(metadataPath);
-                return JsonSerializer.Deserialize<TutorialMetadata>(json, JsonOptions);
+                return JsonSerializer.Deserialize<BlogMetadata>(json, JsonOptions);
             }
             catch (JsonException)
             {
@@ -499,7 +499,7 @@ namespace NecroWiKi.Application.Services
             }
         }
 
-        private static TutorialListItem ToListItem(TutorialMetadata metadata) => new()
+        private static BlogListItem ToListItem(BlogMetadata metadata) => new()
         {
             Slug = metadata.Slug,
             Title = metadata.Title,
@@ -528,7 +528,7 @@ namespace NecroWiKi.Application.Services
             string normalizedCategory = category?.Trim().ToLowerInvariant() ?? string.Empty;
             if (!Categories.Contains(normalizedCategory))
             {
-                throw new ArgumentException("Categoria de tutorial inválida.");
+                throw new ArgumentException("Categoria de blog inválida.");
             }
 
             return normalizedCategory;
@@ -571,7 +571,7 @@ namespace NecroWiKi.Application.Services
 
             if (images.Count > MaxImageCount)
             {
-                throw new ArgumentException($"Envie no máximo {MaxImageCount} imagens por tutorial.");
+                throw new ArgumentException($"Envie no máximo {MaxImageCount} imagens por blog.");
             }
 
             List<(IFormFile File, string Name)> result = new();

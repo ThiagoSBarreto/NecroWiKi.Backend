@@ -39,8 +39,8 @@ namespace NecroWiKi.API
             builder.Services.AddScoped<IDownloadService, DownloadService>();
             builder.Services.AddScoped<ISaveStateService, SaveStateService>();
             builder.Services.AddScoped<PortalIdentityService>();
-            builder.Services.Configure<TutorialStorageSettings>(builder.Configuration.GetSection("Tutorials"));
-            builder.Services.AddScoped<ITutorialService, TutorialService>();
+            builder.Services.Configure<BlogstorageSettings>(builder.Configuration.GetSection("Blogs"));
+            builder.Services.AddScoped<IBlogService, Blogservice>();
 
             builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer(options =>

@@ -3,11 +3,11 @@ using NecroWiKi.Application.Models;
 
 namespace NecroWiKi.Application.Interfaces
 {
-    public interface ITutorialService
+    public interface IBlogService
     {
-        Task<List<TutorialListItem>> GetTutorials(string? category, string? search);
-        Task<TutorialDocument?> GetTutorial(string slug);
-        Task<TutorialDocument> CreateTutorial(
+        Task<List<BlogListItem>> GetBlogs(string? category, string? search);
+        Task<BlogDocument?> GetBlog(string slug);
+        Task<BlogDocument> CreateBlog(
             int postId,
             int ownerId,
             string ownerName,
@@ -18,7 +18,7 @@ namespace NecroWiKi.Application.Interfaces
             IFormFile markdownFile,
             List<IFormFile>? images,
             IFormFile? coverImage);
-        Task<TutorialDocument?> UpdateTutorial(
+        Task<BlogDocument?> UpdateBlog(
             string slug,
             string title,
             string category,
@@ -28,9 +28,9 @@ namespace NecroWiKi.Application.Interfaces
             List<IFormFile>? images,
             IFormFile? coverImage,
             bool removeCoverImage);
-        Task<bool> DeleteTutorial(string slug);
-        TutorialImage? GetImage(string slug, string fileName);
-        Task<TutorialImage?> GetCoverImage(string slug);
+        Task<bool> DeleteBlog(string slug);
+        BlogImage? GetImage(string slug, string fileName);
+        Task<BlogImage?> GetCoverImage(string slug);
         Task<string?> GetCommentMarkdown(string slug, int commentId, bool isReply);
         Task SaveCommentMarkdown(string slug, int commentId, bool isReply, IFormFile markdownFile);
         Task DeleteCommentMarkdown(string slug, int commentId, bool isReply);

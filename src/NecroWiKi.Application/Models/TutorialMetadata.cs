@@ -1,6 +1,6 @@
 namespace NecroWiKi.Application.Models
 {
-    public class TutorialMetadata
+    public class BlogMetadata
     {
         public string Slug { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;

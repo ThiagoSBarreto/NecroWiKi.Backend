@@ -11,54 +11,54 @@ namespace NecroWiKi.API.Controllers
 {
     [ApiController]
     [Authorize]
-    [Route("api/tutorials")]
-    public class TutorialsController : ControllerBase
+    [Route("api/blogs")]
+    public class BlogsController : ControllerBase
     {
         private const long MaxRequestBytes = 128L * 1024 * 1024;
-        private readonly ITutorialService _tutorialService;
+        private readonly IBlogService _blogService;
         private readonly AppDbContext _dbContext;
 
-        public TutorialsController(ITutorialService tutorialService, AppDbContext dbContext)
+        public BlogsController(IBlogService blogService, AppDbContext dbContext)
         {
-            _tutorialService = tutorialService;
+            _blogService = blogService;
             _dbContext = dbContext;
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetTutorials([FromQuery] string? category, [FromQuery] string? q)
+        public async Task<IActionResult> GetBlogs([FromQuery] string? category, [FromQuery] string? q)
         {
             if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
-            List<TutorialListItem> tutorials;
+            List<BlogListItem> blogs;
             try
             {
-                tutorials = await _tutorialService.GetTutorials(category, q);
+                blogs = await _blogService.GetBlogs(category, q);
             }
             catch (ArgumentException exception)
             {
                 return BadRequest(new { message = exception.Message });
             }
-            await EnrichTutorialsAsync(tutorials, accountId);
-            return Ok(tutorials);
+            await EnrichBlogsAsync(blogs, accountId);
+            return Ok(blogs);
         }
 
         [HttpGet("{slug}")]
-        public async Task<IActionResult> GetTutorial([FromRoute] string slug)
+        public async Task<IActionResult> GetBlog([FromRoute] string slug)
         {
             if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
             Post? post = await FindPost(slug);
             if (post is null) return NotFound();
-            TutorialDocument? tutorial = await _tutorialService.GetTutorial(slug);
-            if (tutorial is not null)
+            BlogDocument? blog = await _blogService.GetBlog(slug);
+            if (blog is not null)
             {
-                await EnrichTutorialsAsync([tutorial], accountId);
+                await EnrichBlogsAsync([blog], accountId);
             }
-            return tutorial is null ? NotFound() : Ok(tutorial);
+            return blog is null ? NotFound() : Ok(blog);
         }
 
         [HttpPut("{slug}/vote")]
         public async Task<IActionResult> Vote(
             [FromRoute] string slug,
-            [FromBody] TutorialVoteRequest request,
+            [FromBody] BlogVoteRequest request,
             CancellationToken cancellationToken)
         {
             if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
@@ -72,7 +72,7 @@ namespace NecroWiKi.API.Controllers
                 VALUES ({post.PostId}, {accountId}, {request.Value})
                 ON DUPLICATE KEY UPDATE `VALUE` = VALUES(`VALUE`);
                 """, cancellationToken);
-            Dictionary<int, TutorialVoteSummary> votes = await GetVoteSummariesAsync([post.PostId], accountId, cancellationToken);
+            Dictionary<int, BlogVoteSummary> votes = await GetVoteSummariesAsync([post.PostId], accountId, cancellationToken);
             return Ok(votes[post.PostId]);
         }
 
@@ -80,7 +80,7 @@ namespace NecroWiKi.API.Controllers
         public async Task<IActionResult> GetImage([FromRoute] string slug, [FromRoute] string fileName)
         {
             if (await FindPost(slug) is null) return NotFound();
-            TutorialImage? image = _tutorialService.GetImage(slug, fileName);
+            BlogImage? image = _blogService.GetImage(slug, fileName);
             return image is null ? NotFound() : PhysicalFile(image.FilePath, image.ContentType);
         }
 
@@ -88,7 +88,7 @@ namespace NecroWiKi.API.Controllers
         public async Task<IActionResult> GetCoverImage([FromRoute] string slug)
         {
             if (await FindPost(slug) is null) return NotFound();
-            TutorialImage? image = await _tutorialService.GetCoverImage(slug);
+            BlogImage? image = await _blogService.GetCoverImage(slug);
             return image is null ? NotFound() : PhysicalFile(image.FilePath, image.ContentType);
         }
 
@@ -98,14 +98,14 @@ namespace NecroWiKi.API.Controllers
             if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
             if (await FindPost(slug) is null) return NotFound();
             int postId = int.Parse(slug, CultureInfo.InvariantCulture);
-            List<TutorialComment> comments = await (
+            List<BlogComment> comments = await (
                 from comment in _dbContext.PostComments.AsNoTracking()
                 join account in _dbContext.PortalAccounts.AsNoTracking() on comment.UserId equals account.Id
                 join reply in _dbContext.CommentsReplies.AsNoTracking() on comment.CommentId equals reply.ReplyId into replies
                 from reply in replies.DefaultIfEmpty()
                 where comment.PostId == postId
                 orderby comment.CreatedAt, comment.CommentId
-                select new TutorialComment
+                select new BlogComment
                 {
                     Id = comment.CommentId,
                     OwnerId = comment.UserId,
@@ -116,15 +116,15 @@ namespace NecroWiKi.API.Controllers
                     IsDeleted = comment.IsDeleted
                 }).ToListAsync(cancellationToken);
 
-            Dictionary<int, TutorialVoteSummary> votes = await GetCommentVoteSummariesAsync(
+            Dictionary<int, BlogVoteSummary> votes = await GetCommentVoteSummariesAsync(
                 comments.Select(comment => comment.Id).ToArray(), accountId, cancellationToken);
-            foreach (TutorialComment comment in comments)
+            foreach (BlogComment comment in comments)
             {
                 comment.CreatedAt = DateTime.SpecifyKind(comment.CreatedAt, DateTimeKind.Utc);
                 comment.UpdatedAt = DateTime.SpecifyKind(comment.UpdatedAt, DateTimeKind.Utc);
                 if (!comment.IsDeleted)
                 {
-                    comment.Markdown = await _tutorialService.GetCommentMarkdown(slug, comment.Id, comment.ParentId.HasValue)
+                    comment.Markdown = await _blogService.GetCommentMarkdown(slug, comment.Id, comment.ParentId.HasValue)
                         ?? throw new FileNotFoundException($"O arquivo Markdown do comentário {comment.Id} não foi encontrado.");
                     ApplyCommentVotes(comment, votes);
                 }
@@ -172,25 +172,25 @@ namespace NecroWiKi.API.Controllers
                     });
                     await _dbContext.SaveChangesAsync(cancellationToken);
                 }
-                await _tutorialService.SaveCommentMarkdown(slug, comment.CommentId, parentId.HasValue, markdownFile);
+                await _blogService.SaveCommentMarkdown(slug, comment.CommentId, parentId.HasValue, markdownFile);
                 await transaction.CommitAsync(cancellationToken);
             }
             catch (ArgumentException exception)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId, parentId.HasValue);
+                await _blogService.DeleteCommentMarkdown(slug, comment.CommentId, parentId.HasValue);
                 return BadRequest(new { message = exception.Message });
             }
             catch
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId, parentId.HasValue);
+                await _blogService.DeleteCommentMarkdown(slug, comment.CommentId, parentId.HasValue);
                 throw;
             }
 
             Account owner = await _dbContext.PortalAccounts.AsNoTracking()
                 .SingleAsync(account => account.Id == accountId, cancellationToken);
-            return CreatedAtAction(nameof(GetComments), new { slug }, new TutorialComment
+            return CreatedAtAction(nameof(GetComments), new { slug }, new BlogComment
             {
                 Id = comment.CommentId,
                 OwnerId = accountId,
@@ -198,7 +198,7 @@ namespace NecroWiKi.API.Controllers
                 CreatedAt = DateTime.SpecifyKind(comment.CreatedAt, DateTimeKind.Utc),
                 UpdatedAt = DateTime.SpecifyKind(comment.UpdatedAt, DateTimeKind.Utc),
                 ParentId = parentId,
-                Markdown = await _tutorialService.GetCommentMarkdown(slug, comment.CommentId, parentId.HasValue)
+                Markdown = await _blogService.GetCommentMarkdown(slug, comment.CommentId, parentId.HasValue)
                     ?? throw new FileNotFoundException($"O arquivo Markdown do comentário {comment.CommentId} não foi encontrado.")
             });
         }
@@ -227,7 +227,7 @@ namespace NecroWiKi.API.Controllers
 
             try
             {
-                await _tutorialService.SaveCommentMarkdown(slug, comment.CommentId, parentId.HasValue, markdownFile);
+                await _blogService.SaveCommentMarkdown(slug, comment.CommentId, parentId.HasValue, markdownFile);
             }
             catch (ArgumentException exception)
             {
@@ -238,7 +238,7 @@ namespace NecroWiKi.API.Controllers
             await _dbContext.SaveChangesAsync(cancellationToken);
             Account owner = await _dbContext.PortalAccounts.AsNoTracking()
                 .SingleAsync(account => account.Id == comment.UserId, cancellationToken);
-            TutorialComment result = new()
+            BlogComment result = new()
             {
                 Id = comment.CommentId,
                 OwnerId = comment.UserId,
@@ -246,7 +246,7 @@ namespace NecroWiKi.API.Controllers
                 CreatedAt = DateTime.SpecifyKind(comment.CreatedAt, DateTimeKind.Utc),
                 UpdatedAt = DateTime.SpecifyKind(comment.UpdatedAt, DateTimeKind.Utc),
                 ParentId = parentId,
-                Markdown = await _tutorialService.GetCommentMarkdown(slug, comment.CommentId, parentId.HasValue)
+                Markdown = await _blogService.GetCommentMarkdown(slug, comment.CommentId, parentId.HasValue)
                     ?? throw new FileNotFoundException($"O arquivo Markdown do comentário {comment.CommentId} não foi encontrado.")
             };
             ApplyCommentVotes(result, await GetCommentVoteSummariesAsync([commentId], accountId, cancellationToken));
@@ -278,14 +278,14 @@ namespace NecroWiKi.API.Controllers
                 comment.UpdatedAt = DateTime.UtcNow;
                 await _dbContext.SaveChangesAsync(cancellationToken);
             }
-            await _tutorialService.DeleteCommentMarkdown(slug, comment.CommentId, isReply);
+            await _blogService.DeleteCommentMarkdown(slug, comment.CommentId, isReply);
             return NoContent();
         }
 
         [HttpPut("{slug}/comments/{commentId:int}/vote")]
         public async Task<IActionResult> VoteComment(
             [FromRoute] string slug, [FromRoute] int commentId,
-            [FromBody] TutorialVoteRequest request, CancellationToken cancellationToken)
+            [FromBody] BlogVoteRequest request, CancellationToken cancellationToken)
         {
             if (!TryGetCurrentAccount(out int accountId)) return Unauthorized();
             if (request.Value is not (1 or -1))
@@ -300,7 +300,7 @@ namespace NecroWiKi.API.Controllers
                 VALUES ({commentId}, {accountId}, {request.Value})
                 ON DUPLICATE KEY UPDATE `VALUE` = VALUES(`VALUE`);
                 """, cancellationToken);
-            Dictionary<int, TutorialVoteSummary> votes = await GetCommentVoteSummariesAsync([commentId], accountId, cancellationToken);
+            Dictionary<int, BlogVoteSummary> votes = await GetCommentVoteSummariesAsync([commentId], accountId, cancellationToken);
             return Ok(votes[commentId]);
         }
 
@@ -308,7 +308,7 @@ namespace NecroWiKi.API.Controllers
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(MaxRequestBytes)]
         [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
-        public async Task<IActionResult> CreateTutorial(
+        public async Task<IActionResult> CreateBlog(
             [FromForm] string title,
             [FromForm] string category,
             [FromForm] string summary,
@@ -327,10 +327,10 @@ namespace NecroWiKi.API.Controllers
             Post post = new() { UserId = accountId, CreatedAt = now, UpdatedAt = now };
             _dbContext.Posts.Add(post);
             await _dbContext.SaveChangesAsync();
-            TutorialDocument tutorial;
+            BlogDocument blog;
             try
             {
-                tutorial = await _tutorialService.CreateTutorial(
+                blog = await _blogService.CreateBlog(
                     post.PostId, accountId, User.Identity?.Name ?? "", title, category,
                     summary, videoUrl, markdownFile, images, coverImage);
             }
@@ -343,15 +343,15 @@ namespace NecroWiKi.API.Controllers
                 return Conflict(new { message = exception.Message });
             }
             await transaction.CommitAsync();
-            await EnrichTutorialsAsync([tutorial], accountId);
-            return CreatedAtAction(nameof(GetTutorial), new { slug = tutorial.Slug }, tutorial);
+            await EnrichBlogsAsync([blog], accountId);
+            return CreatedAtAction(nameof(GetBlog), new { slug = blog.Slug }, blog);
         }
 
         [HttpPut("{slug}")]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(MaxRequestBytes)]
         [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
-        public async Task<IActionResult> UpdateTutorial(
+        public async Task<IActionResult> UpdateBlog(
             [FromRoute] string slug,
             [FromForm] string title,
             [FromForm] string category,
@@ -376,13 +376,13 @@ namespace NecroWiKi.API.Controllers
 
             try
             {
-                TutorialDocument? updated = await _tutorialService.UpdateTutorial(
+                BlogDocument? updated = await _blogService.UpdateBlog(
                     slug, title, category, summary, videoUrl, markdownFile, images, coverImage, removeCoverImage);
                 if (updated is not null)
                 {
                     post.UpdatedAt = DateTime.UtcNow;
                     await _dbContext.SaveChangesAsync();
-                    await EnrichTutorialsAsync([updated], accountId);
+                    await EnrichBlogsAsync([updated], accountId);
                 }
                 return updated is null ? NotFound() : Ok(updated);
             }
@@ -393,7 +393,7 @@ namespace NecroWiKi.API.Controllers
         }
 
         [HttpDelete("{slug}")]
-        public async Task<IActionResult> DeleteTutorial([FromRoute] string slug)
+        public async Task<IActionResult> DeleteBlog([FromRoute] string slug)
         {
             Post? post = await FindPost(slug);
             if (post is null)
@@ -406,7 +406,7 @@ namespace NecroWiKi.API.Controllers
                 return Forbid();
             }
 
-            await _tutorialService.DeleteTutorial(slug);
+            await _blogService.DeleteBlog(slug);
             _dbContext.Posts.Remove(post);
             await _dbContext.SaveChangesAsync();
             return NoContent();
@@ -419,36 +419,36 @@ namespace NecroWiKi.API.Controllers
         private bool TryGetCurrentAccount(out int accountId) =>
             int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out accountId) && accountId > 0;
 
-        private async Task EnrichTutorialsAsync(List<TutorialListItem> tutorials, int accountId)
+        private async Task EnrichBlogsAsync(List<BlogListItem> blogs, int accountId)
         {
-            int[] ids = tutorials.Select(tutorial =>
-                TryGetPostId(tutorial.Slug, out int id) ? id : 0).Where(id => id > 0).Distinct().ToArray();
+            int[] ids = blogs.Select(blog =>
+                TryGetPostId(blog.Slug, out int id) ? id : 0).Where(id => id > 0).Distinct().ToArray();
             Dictionary<int, Post> posts = await _dbContext.Posts.AsNoTracking()
                 .Where(post => ids.Contains(post.PostId)).ToDictionaryAsync(post => post.PostId);
-            Dictionary<int, TutorialVoteSummary> votes = await GetVoteSummariesAsync(ids, accountId);
+            Dictionary<int, BlogVoteSummary> votes = await GetVoteSummariesAsync(ids, accountId);
             Dictionary<int, int> commentCounts = await _dbContext.PostComments.AsNoTracking()
                 .Where(comment => ids.Contains(comment.PostId) && !comment.IsDeleted)
                 .GroupBy(comment => comment.PostId)
                 .ToDictionaryAsync(group => group.Key, group => group.Count());
-            tutorials.RemoveAll(tutorial =>
-                !TryGetPostId(tutorial.Slug, out int id) || !posts.ContainsKey(id));
-            foreach (TutorialListItem tutorial in tutorials)
+            blogs.RemoveAll(blog =>
+                !TryGetPostId(blog.Slug, out int id) || !posts.ContainsKey(id));
+            foreach (BlogListItem blog in blogs)
             {
-                int id = int.Parse(tutorial.Slug, CultureInfo.InvariantCulture);
+                int id = int.Parse(blog.Slug, CultureInfo.InvariantCulture);
                 Post post = posts[id];
-                TutorialVoteSummary summary = votes.GetValueOrDefault(id) ?? new(0, 0, false, false);
-                tutorial.Id = id;
-                tutorial.OwnerId = post.UserId;
-                tutorial.CreatedAt = DateTime.SpecifyKind(post.CreatedAt, DateTimeKind.Utc);
-                tutorial.Upvotes = summary.Upvotes;
-                tutorial.Downvotes = summary.Downvotes;
-                tutorial.Upvoted = summary.Upvoted;
-                tutorial.Downvoted = summary.Downvoted;
-                tutorial.Comments = commentCounts.GetValueOrDefault(id);
+                BlogVoteSummary summary = votes.GetValueOrDefault(id) ?? new(0, 0, false, false);
+                blog.Id = id;
+                blog.OwnerId = post.UserId;
+                blog.CreatedAt = DateTime.SpecifyKind(post.CreatedAt, DateTimeKind.Utc);
+                blog.Upvotes = summary.Upvotes;
+                blog.Downvotes = summary.Downvotes;
+                blog.Upvoted = summary.Upvoted;
+                blog.Downvoted = summary.Downvoted;
+                blog.Comments = commentCounts.GetValueOrDefault(id);
             }
         }
 
-        private Task<Dictionary<int, TutorialVoteSummary>> GetVoteSummariesAsync(
+        private Task<Dictionary<int, BlogVoteSummary>> GetVoteSummariesAsync(
             int[] postIds, int accountId, CancellationToken cancellationToken = default) =>
             _dbContext.PostVotes.AsNoTracking()
                 .Where(vote => postIds.Contains(vote.PostId))
@@ -463,11 +463,11 @@ namespace NecroWiKi.API.Controllers
                 })
                 .ToDictionaryAsync(
                     result => result.PostId,
-                    result => new TutorialVoteSummary(
+                    result => new BlogVoteSummary(
                         result.Upvotes, result.Downvotes, result.Upvoted, result.Downvoted),
                     cancellationToken);
 
-        private Task<Dictionary<int, TutorialVoteSummary>> GetCommentVoteSummariesAsync(
+        private Task<Dictionary<int, BlogVoteSummary>> GetCommentVoteSummariesAsync(
             int[] commentIds, int accountId, CancellationToken cancellationToken) =>
             _dbContext.CommentVotes.AsNoTracking()
                 .Where(vote => commentIds.Contains(vote.CommentId))
@@ -481,12 +481,12 @@ namespace NecroWiKi.API.Controllers
                     Downvoted = group.Any(vote => vote.UserId == accountId && vote.Value == -1)
                 })
                 .ToDictionaryAsync(result => result.CommentId,
-                    result => new TutorialVoteSummary(result.Upvotes, result.Downvotes, result.Upvoted, result.Downvoted),
+                    result => new BlogVoteSummary(result.Upvotes, result.Downvotes, result.Upvoted, result.Downvoted),
                     cancellationToken);
 
-        private static void ApplyCommentVotes(TutorialComment comment, Dictionary<int, TutorialVoteSummary> votes)
+        private static void ApplyCommentVotes(BlogComment comment, Dictionary<int, BlogVoteSummary> votes)
         {
-            if (!votes.TryGetValue(comment.Id, out TutorialVoteSummary? vote)) return;
+            if (!votes.TryGetValue(comment.Id, out BlogVoteSummary? vote)) return;
             comment.Upvotes = vote.Upvotes;
             comment.Downvotes = vote.Downvotes;
             comment.Upvoted = vote.Upvoted;
@@ -503,10 +503,10 @@ namespace NecroWiKi.API.Controllers
                 : Task.FromResult<Post?>(null);
     }
 
-    public sealed class TutorialVoteRequest
+    public sealed class BlogVoteRequest
     {
         public int Value { get; init; }
     }
 
-    public sealed record TutorialVoteSummary(int Upvotes, int Downvotes, bool Upvoted, bool Downvoted);
+    public sealed record BlogVoteSummary(int Upvotes, int Downvotes, bool Upvoted, bool Downvoted);
 }
