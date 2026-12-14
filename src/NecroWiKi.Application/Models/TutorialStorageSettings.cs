@@ -1,7 +1,7 @@
 namespace NecroWiKi.Application.Models
 {
-    public class TutorialStorageSettings
+    public class BlogstorageSettings
     {
-        public string RootPath { get; set; } = "/games/TUTORIALS";
+        public string RootPath { get; set; } = "/games/Blogs";
     }
 }

@@ -1,6 +1,6 @@
 namespace NecroWiKi.Application.Models
 {
-    public sealed class TutorialComment
+    public sealed class BlogComment
     {
         public int Id { get; set; }
         public int OwnerId { get; set; }

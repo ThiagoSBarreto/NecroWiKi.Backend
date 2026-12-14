@@ -52,17 +52,20 @@ The main controllers expose the following routes:
 - `GET /api/tutorials?category={category}&q={search}` (authenticated)
 - `GET /api/tutorials/{slug}`
 - `GET /api/tutorials/{slug}/images/{fileName}`
+- `GET /api/tutorials/{slug}/cover` (authenticated cover image)
 - `PUT /api/tutorials/{slug}/vote` (authenticated; JSON `{ "value": 1 }` for upvote or `{ "value": -1 }` for downvote)
 - `GET /api/tutorials/{slug}/comments` (authenticated; comments are returned in creation order)
 - `POST /api/tutorials/{slug}/comments` (authenticated; multipart form with `markdownFile` and optional `parentId`)
 - `PUT /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin; multipart form with `markdownFile`)
 - `DELETE /api/tutorials/{slug}/comments/{commentId}` (comment owner or Admin)
 - `PUT /api/tutorials/{slug}/comments/{commentId}/vote` (authenticated; JSON `{ "value": 1 }` or `{ "value": -1 }`)
-- `POST /api/tutorials` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl` and `images`)
-- `PUT /api/tutorials/{slug}` (owner or Admin)
+- `POST /api/tutorials` (authenticated; multipart form with `title`, `category`, `summary`, `markdownFile`, optional `videoUrl`, `images` and `coverImage`)
+- `PUT /api/tutorials/{slug}` (owner or Admin; optional `coverImage` replaces the cover and `removeCoverImage=true` removes it)
 - `DELETE /api/tutorials/{slug}` (owner or Admin)
 
 Comment Markdown is stored as `<tutorial-directory>/comments/<comment-id>.md`; replies use `comments/reply/<comment-id>.md`. Each reply is also a `POST_COMMENTS` row; `COMMENTS_REPLY` links its ID to its parent. Deleted comments remain as placeholders, and are excluded from counts. Comment votes are unique per account and comment. Apply `comment-replies-migration.sql` before deploying this version.
+
+The optional cover is stored in the post directory as `background_image` with its original image extension. PNG, JPG, GIF and WebP files up to 10 MB are accepted. List responses include `hasCoverImage` and a bounded Markdown `contentPreview`.
 
 ## Technology stack
 
@@ -105,7 +108,7 @@ The application reads endpoint and database configuration from the `appsettings.
 - logger settings;
 - connection strings for WoW and Ragnarok services;
 - game settings and shared storage paths;
-- tutorial storage path (`Tutorials:RootPath`, default `/games/TUTORIALS`).
+- post storage path (`Posts:RootPath`, configured as `/Blog`).
 
 ## Docker Compose
 
@@ -127,6 +130,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - /path/to/Games:/games
+      - /path/to/Blog:/Blog
 
 networks:
   necro_network:
@@ -138,7 +142,8 @@ The backend compose file should define:
 - the API port (`6018:8080`);
 - the container name (`necro_wiki_api`);
 - the same Docker network used by the frontend (`necro_network`);
-- the shared games folder mount (`/path/to/Games:/games`).
+- the shared games folder mount (`/path/to/Games:/games`);
+- the persistent posts folder mount (`/path/to/Blog:/Blog`).
 
 Before using Compose, copy `.env.example` to `.env` and replace the placeholders with a unique JWT signing key and initial Admin credentials.
 
@@ -158,16 +163,19 @@ The mounted games directory must follow the expected structure:
 
 That structure lets the API expose ROM and cover resources by system.
 
-Tutorials are stored alongside the games directory so they persist through the existing `/games` volume:
+Posts are stored under the configured root, grouped by creation year and month (UTC):
 
 ```text
-/games/TUTORIALS/{slug}/
+/Blog/{YYYY}/{MM}/{post-id}/
   metadata.json
   index.md
   images/
+  comments/
 ```
 
-Markdown image links are relative to the tutorial directory, for example `![Map](images/map.png)`. Uploaded images may be PNG, JPG, GIF, or WebP. The optional video URL must point directly to an MP4, WebM, or OGG file.
+Move existing numeric post directories into their creation year and two-digit month before using this layout, keeping each directory's contents and ID intact. Each post ID must appear only once. The ID must still correspond to its database record.
+
+Markdown image links are relative to the post directory, for example `![Map](images/map.png)`. Uploaded images may be PNG, JPG, GIF, or WebP. The optional video URL must point directly to an MP4, WebM, or OGG file.
 
 ## Settings and database connections
 

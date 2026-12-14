@@ -28,6 +28,7 @@ services:
     volumes:
       - /mnt/hd2/Games:/games
       - /mnt/hd2/Games/SAVES:/saves
+      - /mnt/hd2/Blog:/Blog
 
 networks:
   necro_network:
